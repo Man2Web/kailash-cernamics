@@ -2,8 +2,18 @@
 
 ## [Unreleased]
 
+## [Unreleased]
+
+### Purchase — GRN entry
+- GRN header in receiving order: date, supplier, invoice no, LR no, truck no, container no and total qty in invoice (boxes), plus a default warehouse.
+- Item lines show S.no, product name, product code, batch (shade/caliber/grade for tiles), rack, qty in box and qty in pcs (linked by pieces per box), warehouse and damaged pcs, with a totals row and Add line (also Enter on the last field).
+- No prices on GRN screens (new, view, list) for any user. A line without a rate is costed by the API from its PO line, otherwise the product's last purchase rate, so batch landed cost still includes freight.
+- Each line can be received into its own warehouse; its stock, damaged stock and receipt breakage post there. The rack list follows the line's warehouse.
+- Boxes received are checked against the invoice quantity; a mismatch asks for confirmation before posting and shows on the GRN.
+
 ### Inventory — Check stock
 - Check stock (Inventory → Check stock): pick brand, then size (only the sizes that brand comes in), then product, and see available stock (saleable / reserved / showroom / damaged), each batch with shade, caliber, grade and where it lies (warehouse · rack), and breakages (damaged now, total broken, latest entries with stage and reason). Phone friendly; no prices.
+
 
 ## [0.2.0] — 2026-10-24 (tile & sanitary inventory)
 

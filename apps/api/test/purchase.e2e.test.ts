@@ -164,6 +164,73 @@ describe("purchase: PO → GRN with landed cost → purchase invoice → debit n
     expect((await owner.get(`/api/stock/products/${f.wc.id}`)).body.totals.saleable).toBe(0);
   });
 
+  it("GRN keeps LR no and invoice boxes, and posts each line into its own warehouse", async () => {
+    const main = t.base.mainGodown.id;
+    const showroom = t.base.showroom.id;
+
+    // a rack of the main godown cannot hold a line received into the showroom
+    const wrongRack = await owner.post("/api/grns", {
+      supplierId: f.supplier.id,
+      godownId: main,
+      lines: [{ productId: f.wc.id, godownId: showroom, rackId: rackA1, qtyPcs: 1, ratePaise: 1200000 }],
+    });
+    expect(wrongRack.status).toBe(400);
+    expect(wrongRack.body.message).toMatch(/Rack does not belong/);
+
+    const g = await owner.post("/api/grns", {
+      supplierId: f.supplier.id,
+      godownId: main,
+      supplierInvoiceNo: "INV-77",
+      lrNo: "LR-5521",
+      invoiceQtyBoxes: 5,
+      lines: [
+        { productId: f.wc.id, rackId: rackA1, qtyPcs: 3, ratePaise: 1200000 }, // default warehouse
+        { productId: f.wc.id, godownId: showroom, qtyPcs: 2, damagedPcs: 1, ratePaise: 1200000 },
+      ],
+    });
+    expect(g.status).toBe(201);
+    expect(g.body.lrNo).toBe("LR-5521");
+    expect(g.body.invoiceQtyBoxes).toBe(5);
+    expect((await owner.post(`/api/grns/${g.body.id}/post`)).status).toBe(201);
+
+    const ledger = await t.prisma.stockLedger.findMany({ where: { refType: "GRN", refId: g.body.id }, orderBy: [{ godownId: "asc" }, { stockType: "asc" }] });
+    expect(ledger.map((l) => [l.godownId, l.stockType, l.qtyPcs]).sort()).toEqual(
+      [
+        [main, "SALEABLE", 3],
+        [showroom, "SALEABLE", 1],
+        [showroom, "DAMAGED", 1],
+      ].sort(),
+    );
+    const breakage = await t.prisma.breakageEntry.findFirstOrThrow({ where: { refType: "GRN", refId: g.body.id } });
+    expect(breakage.godownId).toBe(showroom);
+
+    const detail = await owner.get(`/api/grns/${g.body.id}`);
+    expect(detail.body.lrNo).toBe("LR-5521");
+    expect(detail.body.invoiceQtyBoxes).toBe(5);
+    expect(detail.body.lines.map((l: any) => l.godown.id).sort()).toEqual([main, showroom].sort());
+
+    const audit = await t.prisma.auditLog.findFirst({ where: { entity: "grn", entityId: g.body.id, action: "create" } });
+    expect(audit).not.toBeNull();
+  });
+
+  it("a GRN line sent without a rate is costed from its PO line, else the product's last purchase", async () => {
+    const po = await owner.post("/api/purchase-orders", { supplierId: f.supplier.id, lines: [{ productId: f.tile.id, qtyPcs: 80, ratePaise: 12345, gstRate: 18 }] });
+    await owner.post(`/api/purchase-orders/${po.body.id}/approve`);
+    const againstPo = await owner.post("/api/grns", {
+      supplierId: f.supplier.id,
+      poId: po.body.id,
+      godownId: t.base.mainGodown.id,
+      lines: [{ poLineId: po.body.lines[0].id, productId: f.tile.id, batchNo: "KJ-2612-C", shadeCode: "S3", caliber: "C2", qtyPcs: 80 }],
+    });
+    expect(againstPo.status).toBe(201);
+    expect(Number(againstPo.body.lines[0].ratePaise)).toBe(12345);
+
+    // the WC was last received (posted) at ₹12,000 a piece
+    const direct = await owner.post("/api/grns", { supplierId: f.supplier.id, godownId: t.base.mainGodown.id, lines: [{ productId: f.wc.id, qtyPcs: 1 }] });
+    expect(direct.status).toBe(201);
+    expect(Number(direct.body.lines[0].ratePaise)).toBe(1200000);
+  });
+
   it("sales users cannot create GRNs", async () => {
     const sales = await loginAs(t.app, "sales@kailashceramics.com");
     const r = await sales.post("/api/grns", { supplierId: f.supplier.id, godownId: t.base.mainGodown.id, lines: [{ productId: f.wc.id, qtyPcs: 1, ratePaise: 1 }] });
