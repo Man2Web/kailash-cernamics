@@ -23,7 +23,7 @@ deleted_at (soft delete), branch_id where relevant. Money = BigInt paise. Tile q
 | Parties | influencer | type (ARCHITECT / INTERIOR / PLUMBER / MASON), phone, commission_rule_id, points_balance |
 | CRM | lead, followup, site_visit | lead: source, status, assigned_to, requirement, next_followup_at · site_visit: lat, lng, photos[], notes |
 | Sales | quotation, quotation_room, quotation_area, quotation_line | room: name, length_ft, width_ft, height_ft, deductions_sqft · area: area_type (FLOOR / WALL / SKIRTING / HIGHLIGHTER), wastage_pct · line: product_id, req_sqft, boxes, loose_pcs, rate_paise, discount_pct · quotation: revision_no, valid_until, influencer_id |
-| Sales | sales_order, sales_order_line | line: batch_id (reserved), qty_pcs, rate_paise, delivery_date · order: site_id, approval_status |
+| Sales | sales_order, sales_order_line | line: batch_id (reserved), qty_pcs, rate_paise, delivery_date · order: site_id, approval_status, customer_hold_note, customer_hold_days (customer asked to keep the reserved goods; days from the order date) |
 | Sales | invoice, invoice_line | invoice_no (series per branch + FY), place_of_supply, irn, ack_no, ack_date, eway_bill_no, status (DRAFT / POSTED / CANCELLED), tally_voucher_guid, sync_status |
 | Sales | delivery_challan, dispatch, vehicle | dispatch: vehicle_id, driver, loading_paise, unloading_paise, pod_photo, delivered_at |
 | Sales | sales_return(+_line), credit_note | return line: to_stock_type (SALEABLE / DAMAGED) |

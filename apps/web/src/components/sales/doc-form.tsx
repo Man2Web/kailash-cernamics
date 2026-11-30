@@ -35,6 +35,9 @@ export interface DocFormValues {
   date: string;
   deliveryDate?: string;
   notes: string;
+  /** orders only: what the customer asked us to hold, and for how many days from the order date */
+  customerHoldNote?: string;
+  customerHoldDays?: string;
   transportPaise: number;
   loadingPaise: number;
   lines: EditLine[];
@@ -79,7 +82,9 @@ export function DocForm({ kind, initial, docId }: { kind: "order" | "invoice"; i
         transportPaise: v.transportPaise,
         loadingPaise: v.loadingPaise,
         lines,
-        ...(kind === "order" ? { confirm: action === "confirm" } : { post: action === "confirm" }),
+        ...(kind === "order"
+          ? { confirm: action === "confirm", customerHoldNote: v.customerHoldNote?.trim() || null, customerHoldDays: v.customerHoldDays ? Number(v.customerHoldDays) : null }
+          : { post: action === "confirm" }),
       };
       const saved = await salesSave<{ id: string; status: string; number?: string }>(docId ? `${base}/${docId}` : base, docId ? "PATCH" : "POST", body);
       draft.clear();
@@ -136,6 +141,16 @@ export function DocForm({ kind, initial, docId }: { kind: "order" | "invoice"; i
               <FieldShell label="Delivery date">
                 <Input type="date" value={v.deliveryDate ?? ""} onChange={(e) => setV((s) => ({ ...s, deliveryDate: e.target.value }))} />
               </FieldShell>
+            )}
+            {kind === "order" && (
+              <>
+                <FieldShell label="Customer hold" hint="If the customer asked you to keep the goods, e.g. site not ready">
+                  <Input value={v.customerHoldNote ?? ""} onChange={(e) => setV((s) => ({ ...s, customerHoldNote: e.target.value }))} placeholder="e.g. Customer asked to hold" />
+                </FieldShell>
+                <FieldShell label="Hold for (days)" hint="Counted from the order date">
+                  <Input type="number" inputMode="numeric" min={1} max={365} className="tabular" value={v.customerHoldDays ?? ""} onChange={(e) => setV((s) => ({ ...s, customerHoldDays: e.target.value.replace(/\D/g, "") }))} placeholder="Days" />
+                </FieldShell>
+              </>
             )}
           </div>
         </Section>
