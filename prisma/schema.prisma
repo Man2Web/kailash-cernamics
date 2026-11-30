@@ -270,6 +270,7 @@ model Godown {
   stockAdjustments StockAdjustment[]
   breakageEntries  BreakageEntry[]
   grns             Grn[]
+  grnLines         GrnLine[]
   stockCounts      StockCount[]
   sampleIssues     SampleIssue[]
   displayBoards    DisplayBoard[]
@@ -1516,8 +1517,12 @@ model Grn {
   godownId          String
   godown            Godown          @relation(fields: [godownId], references: [id])
   supplierInvoiceNo String?
+  /// lorry receipt (LR) number from the transporter
+  lrNo              String?
   truckNo           String?
   containerNo       String?
+  /// total quantity printed on the supplier invoice, in boxes; checked against the boxes received
+  invoiceQtyBoxes   Int?
   freightPaise      BigInt          @default(0)
   unloadingPaise    BigInt          @default(0)
   otherChargesPaise BigInt          @default(0)
@@ -1548,6 +1553,9 @@ model GrnLine {
   shadeCode       String
   caliber         String
   grade           Grade     @default(STANDARD)
+  /// warehouse this line is received into; null on older GRNs = the GRN's godown
+  godownId        String?
+  godown          Godown?   @relation(fields: [godownId], references: [id])
   rackId          String?
   qtyPcs          Int
   damagedPcs      Int       @default(0)

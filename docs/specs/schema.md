@@ -27,7 +27,7 @@ deleted_at (soft delete), branch_id where relevant. Money = BigInt paise. Tile q
 | Sales | invoice, invoice_line | invoice_no (series per branch + FY), place_of_supply, irn, ack_no, ack_date, eway_bill_no, status (DRAFT / POSTED / CANCELLED), tally_voucher_guid, sync_status |
 | Sales | delivery_challan, dispatch, vehicle | dispatch: vehicle_id, driver, loading_paise, unloading_paise, pod_photo, delivered_at |
 | Sales | sales_return(+_line), credit_note | return line: to_stock_type (SALEABLE / DAMAGED) |
-| Purchase | purchase_order(+_line), grn(+_line), purchase_invoice(+_line), debit_note | grn: truck_no, container_no, freight_paise, unloading_paise, other_charges_paise, allocation_basis (VALUE / WEIGHT) |
+| Purchase | purchase_order(+_line), grn(+_line), purchase_invoice(+_line), debit_note | grn: lr_no, truck_no, container_no, invoice_qty_boxes (checked against boxes received), freight_paise, unloading_paise, other_charges_paise, allocation_basis (VALUE / WEIGHT); grn_line: godown_id (each line's receiving warehouse, defaults to grn.godown_id) |
 | Schemes | scheme, scheme_slab, scheme_claim | brand_id, period, target_paise or target_sqft, rebate_pct per slab |
 | Accounts | receipt, payment, receipt_allocation | mode (CASH / UPI / CHEQUE / NEFT / CARD), reference, allocated to invoices |
 | Accounts | ledger_balance_snapshot | pulled from Tally: party_id, closing_paise, as_of |
