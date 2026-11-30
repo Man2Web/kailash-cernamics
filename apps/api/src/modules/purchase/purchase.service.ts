@@ -174,7 +174,7 @@ export class PurchaseService {
         ...docInclude,
         godown: true,
         po: { select: { id: true, number: true } },
-        lines: { include: { product: { select: { ...productUnitSelect, weightPerBoxKg: true } }, batch: true } },
+        lines: { include: { product: { select: { ...productUnitSelect, weightPerBoxKg: true } }, batch: true, godown: { select: { id: true, code: true, name: true } } } },
       },
     });
     if (!grn) throw new NotFoundException("GRN not found");
@@ -184,6 +184,8 @@ export class PurchaseService {
       ...grn,
       lines: grn.lines.map((l) => ({
         ...l,
+        // older GRNs kept one godown for every line
+        godown: l.godown ?? { id: grn.godown.id, code: grn.godown.code, name: grn.godown.name },
         rack: racks.find((r) => r.id === l.rackId) ?? null,
         landedRatePaise: cost ? l.landedRatePaise : undefined,
         batch: l.batch ? { ...l.batch, landedCostPaise: cost ? l.batch.landedCostPaise : undefined, purchaseRatePaise: cost ? l.batch.purchaseRatePaise : undefined } : null,
@@ -195,8 +197,14 @@ export class PurchaseService {
   private async validateGrn(tx: Tx, branchId: string, input: PurchaseGrnInput) {
     await this.supplier(tx, input.supplierId);
     await godownInBranch(tx, input.godownId, branchId);
+    const checked = new Set([input.godownId]);
     for (const l of input.lines) {
-      await rackInGodown(tx, l.rackId, input.godownId);
+      const godownId = l.godownId || input.godownId;
+      if (!checked.has(godownId)) {
+        await godownInBranch(tx, godownId, branchId);
+        checked.add(godownId);
+      }
+      await rackInGodown(tx, l.rackId, godownId);
       if (l.damagedPcs > l.qtyPcs) throw new BadRequestException("Damaged pieces cannot be more than received pieces");
     }
     if (input.poId) {
@@ -213,8 +221,10 @@ export class PurchaseService {
       poId: input.poId ?? null,
       godownId: input.godownId,
       supplierInvoiceNo: input.supplierInvoiceNo ?? null,
+      lrNo: input.lrNo || null,
       truckNo: input.truckNo ?? null,
       containerNo: input.containerNo ?? null,
+      invoiceQtyBoxes: input.invoiceQtyBoxes ?? null,
       freightPaise: BigInt(input.freightPaise),
       unloadingPaise: BigInt(input.unloadingPaise),
       otherChargesPaise: BigInt(input.otherChargesPaise),
@@ -230,6 +240,7 @@ export class PurchaseService {
       shadeCode: (l.shadeCode ?? "").trim(),
       caliber: (l.caliber ?? "").trim(),
       grade: l.grade,
+      godownId: l.godownId || input.godownId,
       rackId: l.rackId ?? null,
       qtyPcs: l.qtyPcs,
       damagedPcs: l.damagedPcs,
@@ -257,9 +268,42 @@ export class PurchaseService {
     return { ...input, lines };
   }
 
+  /**
+   * The GRN screen shows no prices, so a line without a rate is costed here: the PO line's rate when it is
+   * received against a PO, otherwise the product's last purchase rate (last posted GRN, then last PO).
+   */
+  private async resolveRates(tx: Tx, input: PurchaseGrnInput): Promise<PurchaseGrnInput> {
+    const lines = [];
+    for (const l of input.lines) {
+      let rate = l.ratePaise;
+      if (!rate && l.poLineId) {
+        const pl = await tx.purchaseOrderLine.findFirst({ where: { id: l.poLineId, deletedAt: null }, select: { ratePaise: true } });
+        rate = Number(pl?.ratePaise ?? 0);
+      }
+      if (!rate) {
+        const lastGrn = await tx.grnLine.findFirst({
+          where: { productId: l.productId, ratePaise: { gt: 0 }, deletedAt: null, grn: { status: "POSTED", deletedAt: null } },
+          orderBy: [{ grn: { date: "desc" } }, { createdAt: "desc" }],
+          select: { ratePaise: true },
+        });
+        rate = Number(lastGrn?.ratePaise ?? 0);
+      }
+      if (!rate) {
+        const lastPo = await tx.purchaseOrderLine.findFirst({
+          where: { productId: l.productId, ratePaise: { gt: 0 }, deletedAt: null, po: { deletedAt: null, status: { not: "CANCELLED" } } },
+          orderBy: { createdAt: "desc" },
+          select: { ratePaise: true },
+        });
+        rate = Number(lastPo?.ratePaise ?? 0);
+      }
+      lines.push({ ...l, ratePaise: rate });
+    }
+    return { ...input, lines };
+  }
+
   async createGrn(branchId: string, rawInput: PurchaseGrnInput) {
     return this.prisma.tx(async (tx) => {
-      const input = await this.resolveVariants(tx, rawInput);
+      const input = await this.resolveRates(tx, await this.resolveVariants(tx, rawInput));
       await this.validateGrn(tx, branchId, input);
       const date = input.date ?? new Date();
       const basis = (input.allocationBasis ?? (await this.settings.get<string>("grn.allocationBasis")) ?? "VALUE") as AllocationBasis;
@@ -278,7 +322,7 @@ export class PurchaseService {
       const before = await tx.grn.findFirst({ where: { id, branchId, deletedAt: null }, include: { lines: true } });
       if (!before) throw new NotFoundException("GRN not found");
       if (before.status !== "DRAFT") throw new BadRequestException("Posted GRNs cannot be edited; cancel and re-enter");
-      const input = await this.resolveVariants(tx, rawInput);
+      const input = await this.resolveRates(tx, await this.resolveVariants(tx, rawInput));
       await this.validateGrn(tx, branchId, input);
       await tx.grnLine.deleteMany({ where: { grnId: id } });
       const after = await tx.grn.update({
@@ -390,7 +434,8 @@ export class PurchaseService {
         value += amount;
         await tx.grnLine.update({ where: { id: l.id }, data: { batchId, landedRatePaise: BigInt(landed), amountPaise: BigInt(amount) } });
 
-        const common = { branchId, productId: l.productId, batchId, godownId: grn.godownId, rackId: l.rackId, refType: "GRN", refId: grn.id, refLineId: l.id, ratePaise: landed, postedAt: grn.date };
+        const godownId = l.godownId ?? grn.godownId;
+        const common = { branchId, productId: l.productId, batchId, godownId, rackId: l.rackId, refType: "GRN", refId: grn.id, refLineId: l.id, ratePaise: landed, postedAt: grn.date };
         const good = l.qtyPcs - l.damagedPcs;
         if (good > 0) entries.push({ ...common, qtyPcs: good, stockType: "SALEABLE" });
         if (l.damagedPcs > 0) {
@@ -404,7 +449,7 @@ export class PurchaseService {
               stage: "RECEIPT",
               productId: l.productId,
               batchId,
-              godownId: grn.godownId,
+              godownId,
               rackId: l.rackId,
               qtyPcs: l.damagedPcs,
               reason: `Damaged on receipt (${grn.number})`,

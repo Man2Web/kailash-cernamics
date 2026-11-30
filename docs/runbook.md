@@ -17,3 +17,4 @@ Add every production error and its fix here during the build and after go-live.
 | MinIO image can't be pulled | MinIO stopped publishing Docker images | Uploads use the `kailash-ceramics-files` volume (UPLOAD_DIR); set S3_* to use any S3-compatible store |
 | Login works locally but not on the hosted URL (logged out at once) | Secure cookies over plain http, or proxy hops wrong | COOKIE_SECURE=auto (follows the request protocol) and TRUST_PROXY=2 on Coolify |
 | Everyone hits the login rate limit together on the hosted URL | API saw the proxy's IP for all users | TRUST_PROXY must equal the number of proxies in front of the API (2 on Coolify) |
+| `pnpm db:seed` fails with `Cannot find module '@gc/shared'` on a fresh checkout | packages/shared is used from its built `dist/`, which doesn't exist yet | Run `pnpm --filter @gc/shared build` once (or `pnpm dev`, which builds it), then seed again |
