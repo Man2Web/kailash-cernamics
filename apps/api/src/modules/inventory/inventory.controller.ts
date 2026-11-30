@@ -10,13 +10,23 @@ import {
   inventoryTransferReceiveSchema,
   InventoryTransferReceiveInput,
   listQuerySchema,
+  STOCK_FILTERS,
+  STOCK_ORDERS,
 } from "@gc/shared";
 import { BranchId, Perm } from "../../common/decorators";
 import { ZodPipe } from "../../common/zod.pipe";
 import { InventoryService } from "./inventory.service";
 
 const opt = z.string().optional();
-const summaryQuery = listQuerySchema.extend({ brandId: opt, categoryId: opt, godownId: opt, inStock: opt });
+const summaryQuery = listQuerySchema.extend({
+  brandId: opt,
+  categoryId: opt,
+  sizeId: opt,
+  godownId: opt,
+  inStock: opt,
+  stock: z.enum(STOCK_FILTERS).optional(),
+  order: z.enum(STOCK_ORDERS).optional(),
+});
 const ledgerQuery = listQuerySchema.extend({ productId: opt, batchId: opt, godownId: opt, refType: opt, from: opt, to: opt });
 const docQuery = listQuerySchema.extend({ status: opt, stage: opt, direction: opt });
 const deadQuery = listQuerySchema.extend({ days: z.coerce.number().int().min(1).max(3650).optional() });
@@ -30,6 +40,18 @@ export class InventoryController {
   @Perm("stock.read")
   summary(@BranchId() branchId: string, @Query(new ZodPipe(summaryQuery)) q: z.infer<typeof summaryQuery>) {
     return this.svc.summary(branchId, q);
+  }
+
+  @Get("stock/summary/brands")
+  @Perm("stock.read")
+  summaryByBrand(@BranchId() branchId: string, @Query(new ZodPipe(summaryQuery)) q: z.infer<typeof summaryQuery>) {
+    return this.svc.summaryByBrand(branchId, q);
+  }
+
+  @Get("stock/summary/totals")
+  @Perm("stock.read")
+  summaryTotals(@BranchId() branchId: string, @Query(new ZodPipe(summaryQuery)) q: z.infer<typeof summaryQuery>) {
+    return this.svc.summaryTotals(branchId, q);
   }
 
   @Get("stock/products/:productId")

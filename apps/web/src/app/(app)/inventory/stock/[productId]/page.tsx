@@ -43,7 +43,7 @@ export default function StockProductPage({ params }: { params: Promise<{ product
       <PageHeader
         title={p.name}
         description={`${p.sku} · ${p.brand?.name}${p.size ? ` · ${p.size.name}` : ""}`}
-        back={{ href: "/inventory/stock", label: "Stock" }}
+        back={{ href: "/inventory/stock", label: "Stock details" }}
         actions={
           <Button asChild variant="secondary" size="sm">
             <Link href={`/inventory/ledger?productId=${p.id}`}>Stock ledger</Link>
