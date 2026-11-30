@@ -110,7 +110,7 @@ export const navGroups: NavGroup[] = [
     label: "Inventory",
     items: [
       { href: "/inventory/check", label: "Check stock", icon: PackageSearch, perm: "stock.read" },
-      { href: "/inventory/stock", label: "Stock", icon: Boxes, perm: "stock.read" },
+      { href: "/inventory/stock", label: "Stock details", icon: Boxes, perm: "stock.read" },
       { href: "/inventory/ledger", label: "Stock ledger", icon: History, perm: "stock.read" },
       { href: "/inventory/transfers", label: "Transfers", icon: Warehouse, perm: "stock.read" },
       { href: "/inventory/adjustments", label: "Adjustments", icon: SlidersHorizontal, perm: "stock.read" },

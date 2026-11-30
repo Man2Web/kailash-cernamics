@@ -20,6 +20,11 @@
 - "Challans & dispatch" is now "Dispatch details" (menu, page, module switch and permission picker).
 - Its default view lists everything sold on posted invoices, item by item: date, invoice, customer and phone (and site), product and code, batch/shade, qty sold, qty dispatched, challan(s), vehicle, driver, sent and delivered dates, and a status (Not dispatched, Challan ready, Part dispatched, Dispatched, Delivered). Status and period filters; search by customer, phone, invoice, product, challan or vehicle (spaces ignored); column chooser and Excel export. No prices. The challan list stays as a second tab.
 
+### Inventory — Stock details
+- "Stock" is now "Stock details". Filters for brand, category, size, warehouse and stock status (in stock, out of stock, low stock, has damaged, has reserved); sort by product A–Z or Z–A, most or least stock (boxes for tiles, units for the rest) or brand A–Z.
+- Totals for the filtered stock at the top: products (and how many in stock), tile boxes and sq ft, sanitary/other units, low-stock products and damaged stock.
+- Brand-wise view: each brand's products, available stock, tiles area, reserved, damaged and low-stock count; clicking a brand shows its products. Brand and category columns added to the product view. No prices.
+
 ## [0.2.0] — 2026-10-24 (tile & sanitary inventory)
 
 ### Shade & lot control

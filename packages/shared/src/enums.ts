@@ -128,3 +128,9 @@ export function labelOf(value: string | null | undefined): string {
     .map((w) => (w === "cp" || w === "gst" || w === "upi" || w === "neft" ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)))
     .join(" ");
 }
+
+/** Stock details: which products to show, and in what order. */
+export const STOCK_FILTERS = ["IN_STOCK", "OUT_OF_STOCK", "LOW", "DAMAGED", "RESERVED"] as const;
+export type StockFilter = (typeof STOCK_FILTERS)[number];
+export const STOCK_ORDERS = ["NAME_ASC", "NAME_DESC", "STOCK_DESC", "STOCK_ASC", "BRAND_ASC"] as const;
+export type StockOrder = (typeof STOCK_ORDERS)[number];

@@ -9,6 +9,8 @@ import {
   InventoryTransferInput,
   InventoryTransferReceiveInput,
   ListQuery,
+  type StockFilter,
+  type StockOrder,
   weightKg,
 } from "@gc/shared";
 import { PrismaService, Tx } from "../../prisma/prisma.service";
@@ -33,7 +35,29 @@ import {
   stripBatchCost,
 } from "./stock-helpers";
 
-type SummaryQuery = ListQuery & { brandId?: string; categoryId?: string; godownId?: string; inStock?: string };
+type SummaryQuery = ListQuery & {
+  brandId?: string;
+  categoryId?: string;
+  sizeId?: string;
+  godownId?: string;
+  inStock?: string;
+  stock?: StockFilter;
+  order?: StockOrder;
+};
+
+/** One product's stock in the summary, with what the totals and brand view need. */
+interface StockRow extends QtyTotals {
+  product: any;
+  tile: boolean;
+  belowReorder: boolean;
+  hasStock: boolean;
+}
+
+/** Stock in boxes for tiles (one box = pcsPerBox pieces) and units for everything else. */
+const boxesOf = (r: StockRow, pcs: number) => (r.tile && r.product.pcsPerBox ? pcs / r.product.pcsPerBox : 0);
+const unitsOf = (r: StockRow, pcs: number) => (r.tile ? 0 : pcs);
+const sqftOf = (r: StockRow, pcs: number) => (r.tile && r.product.sqftPerBox ? boxesOf(r, pcs) * r.product.sqftPerBox : 0);
+const round1 = (n: number) => Math.round(n * 10) / 10;
 
 @Injectable()
 export class InventoryService implements OnModuleInit {
@@ -54,35 +78,121 @@ export class InventoryService implements OnModuleInit {
   // ------------------------------------------------------------------ stock views
 
   /** Per-product totals for the current branch: saleable, reserved, available, display, damaged. */
-  async summary(branchId: string, q: SummaryQuery) {
-    const balanceWhere: Prisma.StockBalanceWhereInput = { branchId, ...(q.godownId ? { godownId: q.godownId } : {}) };
+  /**
+   * Every product matching the filters with its stock totals, filtered by stock status and sorted. Stock sorts
+   * and filters need each product's totals, so the whole filtered list is worked out here and paged after.
+   */
+  private async stockRows(branchId: string, q: SummaryQuery): Promise<StockRow[]> {
     const where: Prisma.ProductWhereInput = {
       deletedAt: null,
       ...searchWhere(q.q, ["name", "sku", "brand.name", "size.name"]),
       ...(q.brandId ? { brandId: q.brandId } : {}),
       ...(q.categoryId ? { categoryId: q.categoryId } : {}),
+      ...(q.sizeId ? { sizeId: q.sizeId } : {}),
     };
-    if (q.inStock === "true") {
-      const ids = await this.prisma.stockBalance.groupBy({ by: ["productId"], where: { ...balanceWhere, qtyPcs: { not: 0 } } });
-      where.id = { in: ids.map((r) => r.productId) };
-    }
-    const page = await paginate<any>(this.prisma.product, q, {
-      where,
-      select: productUnitSelect,
-      orderBy: { name: "asc" },
-      allowedSort: ["name", "sku"],
-    });
-    const rows = await this.prisma.stockBalance.groupBy({
+    const products = await this.prisma.product.findMany({ where, select: productUnitSelect });
+    const sums = await this.prisma.stockBalance.groupBy({
       by: ["productId", "stockType"],
-      where: { ...balanceWhere, productId: { in: page.items.map((p) => p.id) } },
+      where: { branchId, ...(q.godownId ? { godownId: q.godownId } : {}), qtyPcs: { not: 0 } },
       _sum: { qtyPcs: true },
     });
-    page.items = page.items.map((p) => {
-      const t = emptyTotals();
-      for (const r of rows.filter((x) => x.productId === p.id)) addToTotals(t, r.stockType, r._sum.qtyPcs ?? 0);
-      return { ...p, ...t, availableText: qtyText(t.available, p), belowReorder: p.reorderLevelPcs > 0 && t.available < p.reorderLevelPcs };
+    const byProduct = new Map<string, QtyTotals>();
+    for (const s of sums) {
+      const t = byProduct.get(s.productId) ?? emptyTotals();
+      addToTotals(t, s.stockType, s._sum.qtyPcs ?? 0);
+      byProduct.set(s.productId, t);
+    }
+    let rows: StockRow[] = products.map((p) => {
+      const t = byProduct.get(p.id) ?? emptyTotals();
+      return {
+        ...t,
+        product: p,
+        tile: p.uomType === "PIECE_BOX_AREA",
+        belowReorder: p.reorderLevelPcs > 0 && t.available < p.reorderLevelPcs,
+        hasStock: byProduct.has(p.id),
+      };
     });
-    return page;
+    const stock = q.stock ?? (q.inStock === "true" ? "IN_STOCK" : undefined);
+    if (stock === "IN_STOCK") rows = rows.filter((r) => r.hasStock);
+    else if (stock === "OUT_OF_STOCK") rows = rows.filter((r) => r.available <= 0);
+    else if (stock === "LOW") rows = rows.filter((r) => r.belowReorder);
+    else if (stock === "DAMAGED") rows = rows.filter((r) => r.damaged > 0);
+    else if (stock === "RESERVED") rows = rows.filter((r) => r.reserved > 0);
+
+    const byName = (a: StockRow, b: StockRow) => a.product.name.localeCompare(b.product.name, "en", { numeric: true });
+    // Stock order compares like with like: boxes for tiles, units for the rest.
+    const amount = (r: StockRow) => (r.tile ? boxesOf(r, r.available) : r.available);
+    const order = q.order ?? (q.sort === "name" && q.dir === "desc" ? "NAME_DESC" : q.sort === "sku" ? undefined : "NAME_ASC");
+    if (order === "NAME_ASC") rows.sort(byName);
+    else if (order === "NAME_DESC") rows.sort((a, b) => byName(b, a));
+    else if (order === "STOCK_DESC") rows.sort((a, b) => amount(b) - amount(a) || byName(a, b));
+    else if (order === "STOCK_ASC") rows.sort((a, b) => amount(a) - amount(b) || byName(a, b));
+    else if (order === "BRAND_ASC") rows.sort((a, b) => (a.product.brand?.name ?? "").localeCompare(b.product.brand?.name ?? "") || byName(a, b));
+    else rows.sort((a, b) => (q.dir === "desc" ? b : a).product.sku.localeCompare((q.dir === "desc" ? a : b).product.sku));
+    return rows;
+  }
+
+  async summary(branchId: string, q: SummaryQuery) {
+    const rows = await this.stockRows(branchId, q);
+    const page = q.page ?? 1;
+    const pageSize = q.pageSize ?? 25;
+    return {
+      items: rows.slice((page - 1) * pageSize, page * pageSize).map(({ product: p, tile: _t, hasStock: _h, ...t }) => ({
+        ...p,
+        ...t,
+        availableText: qtyText(t.available, p),
+      })),
+      total: rows.length,
+      page,
+      pageSize,
+    };
+  }
+
+  /** Stock details, brand-wise: each brand's products and stock (boxes and sq ft for tiles, units for the rest). */
+  async summaryByBrand(branchId: string, q: SummaryQuery) {
+    const rows = await this.stockRows(branchId, { ...q, q: undefined, order: "BRAND_ASC" });
+    const brands = new Map<string, any>();
+    for (const r of rows) {
+      const b = r.product.brand ?? { id: "none", name: "No brand" };
+      const cur = brands.get(b.id) ?? { id: b.id, name: b.name, products: 0, inStock: 0, lowStock: 0, boxes: 0, sqft: 0, units: 0, reservedBoxes: 0, reservedUnits: 0, damagedBoxes: 0, damagedUnits: 0 };
+      cur.products += 1;
+      if (r.available > 0) cur.inStock += 1;
+      if (r.belowReorder) cur.lowStock += 1;
+      cur.boxes += boxesOf(r, r.available);
+      cur.sqft += sqftOf(r, r.available);
+      cur.units += unitsOf(r, r.available);
+      cur.reservedBoxes += boxesOf(r, r.reserved);
+      cur.reservedUnits += unitsOf(r, r.reserved);
+      cur.damagedBoxes += boxesOf(r, r.damaged);
+      cur.damagedUnits += unitsOf(r, r.damaged);
+      brands.set(b.id, cur);
+    }
+    const like = q.q?.toLowerCase();
+    const all = [...brands.values()]
+      .filter((b) => !like || b.name.toLowerCase().includes(like))
+      .map((b) => ({ ...b, boxes: round1(b.boxes), sqft: round1(b.sqft), reservedBoxes: round1(b.reservedBoxes), damagedBoxes: round1(b.damagedBoxes) }));
+    const page = q.page ?? 1;
+    const pageSize = q.pageSize ?? 25;
+    return { items: all.slice((page - 1) * pageSize, page * pageSize), total: all.length, page, pageSize };
+  }
+
+  /** Totals for the Stock details header, over every product matching the filters. */
+  async summaryTotals(branchId: string, q: SummaryQuery) {
+    const rows = await this.stockRows(branchId, q);
+    const sum = (f: (r: StockRow) => number) => round1(rows.reduce((a, r) => a + f(r), 0));
+    return {
+      products: rows.length,
+      inStock: rows.filter((r) => r.available > 0).length,
+      outOfStock: rows.filter((r) => r.available <= 0).length,
+      lowStock: rows.filter((r) => r.belowReorder).length,
+      boxes: sum((r) => boxesOf(r, r.available)),
+      sqft: sum((r) => sqftOf(r, r.available)),
+      units: sum((r) => unitsOf(r, r.available)),
+      reservedBoxes: sum((r) => boxesOf(r, r.reserved)),
+      reservedUnits: sum((r) => unitsOf(r, r.reserved)),
+      damagedBoxes: sum((r) => boxesOf(r, r.damaged)),
+      damagedUnits: sum((r) => unitsOf(r, r.damaged)),
+    };
   }
 
   /** Product → batch/shade → godown/rack drill-down. */
