@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Inventory — Check stock
+- Check stock (Inventory → Check stock): pick brand, then size (only the sizes that brand comes in), then product, and see available stock (saleable / reserved / showroom / damaged), each batch with shade, caliber, grade and where it lies (warehouse · rack), and breakages (damaged now, total broken, latest entries with stage and reason). Phone friendly; no prices.
+
 ## [0.2.0] — 2026-10-24 (tile & sanitary inventory)
 
 ### Shade & lot control

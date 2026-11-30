@@ -38,6 +38,19 @@ export class InventoryController {
     return this.svc.productDetail(branchId, productId);
   }
 
+  // ---- check stock: brand → size → product
+  @Get("stock/check/sizes")
+  @Perm("stock.read")
+  checkSizes(@Query("brandId") brandId?: string) {
+    return this.svc.checkSizes(brandId || undefined);
+  }
+
+  @Get("stock/check/:productId")
+  @Perm("stock.read")
+  checkStock(@BranchId() branchId: string, @Param("productId") productId: string) {
+    return this.svc.checkStock(branchId, productId);
+  }
+
   @Get("stock/availability")
   @Perm("stock.read")
   availability(@BranchId() branchId: string, @Query("productId") productId?: string) {
