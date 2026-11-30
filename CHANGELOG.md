@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Purchase — GRN entry
+- GRN header in receiving order: date, supplier, invoice no, LR no, truck no, container no and total qty in invoice (boxes), plus a default warehouse.
+- Item lines show S.no, product name, product code, batch (shade/caliber/grade for tiles), rack, qty in box and qty in pcs (linked by pieces per box), warehouse and damaged pcs, with a totals row and Add line (also Enter on the last field).
+- No prices on GRN screens (new, view, list) for any user. A line without a rate is costed by the API from its PO line, otherwise the product's last purchase rate, so batch landed cost still includes freight.
+- Each line can be received into its own warehouse; its stock, damaged stock and receipt breakage post there. The rack list follows the line's warehouse.
+- Boxes received are checked against the invoice quantity; a mismatch asks for confirmation before posting and shows on the GRN.
+
+### Inventory — Check stock
+- Check stock (Inventory → Check stock): pick brand, then size (only the sizes that brand comes in), then product, and see available stock (saleable / reserved / showroom / damaged), each batch with shade, caliber, grade and where it lies (warehouse · rack), and breakages (damaged now, total broken, latest entries with stage and reason). Phone friendly; no prices.
+
 ### Sales — Sold details and customer hold
 - Sales orders carry a customer hold: what the customer asked (e.g. hold, site not ready) and for how many days from the order date. Set it on the order form, or add/edit it later on the order page or from Sold details.
 - Sales → Sold details lists every line of a confirmed order whose stock is still reserved: sold on, order, customer and phone, product and code, batch/shade, quantity held, warehouse, description, hold days, hold until and days left. Overdue holds come first in red; search, hold and brand filters, column chooser and Excel export. No prices.

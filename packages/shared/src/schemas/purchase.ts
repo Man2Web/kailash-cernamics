@@ -31,10 +31,13 @@ export const purchaseGrnLineSchema = z.object({
   shadeCode: z.string().trim().max(40).optional().nullable(),
   caliber: z.string().trim().max(40).optional().nullable(),
   grade: z.enum(GRADES).default("STANDARD"),
+  /** warehouse this line is received into; empty = the GRN's godown */
+  godownId: z.string().optional().nullable(),
   rackId: z.string().optional().nullable(),
   qtyPcs: z.coerce.number().int().positive("Quantity must be more than 0"),
   damagedPcs: z.coerce.number().int().min(0).default(0),
-  ratePaise: paise,
+  /** per piece; the GRN screen shows no prices, so 0 = costed by the API from the PO line or the last purchase */
+  ratePaise: paise.default(0),
 });
 
 export const purchaseGrnSchema = z.object({
@@ -43,8 +46,12 @@ export const purchaseGrnSchema = z.object({
   poId: z.string().optional().nullable(),
   godownId: z.string().min(1, "Godown is required"),
   supplierInvoiceNo: z.string().trim().max(60).optional().nullable(),
+  /** lorry receipt (LR) number from the transporter */
+  lrNo: z.string().trim().max(40).optional().nullable(),
   truckNo: z.string().trim().max(30).optional().nullable(),
   containerNo: z.string().trim().max(30).optional().nullable(),
+  /** total quantity on the supplier invoice, in boxes (checked against the boxes received) */
+  invoiceQtyBoxes: z.coerce.number().int().min(0, "Invoice quantity cannot be negative").optional().nullable(),
   freightPaise: paise.default(0),
   unloadingPaise: paise.default(0),
   otherChargesPaise: paise.default(0),

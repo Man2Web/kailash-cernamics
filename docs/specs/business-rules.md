@@ -50,6 +50,8 @@ With pcs_per_box = P and sqft_per_box = A:
 
 ## Purchase and landed cost
 - GRN against PO records truck/container, freight, unloading and other charges.
+- GRN screens show no prices (client decision). A line's rate is taken from its PO line, otherwise the product's
+  last purchase rate (last posted GRN, then last PO); it still drives batch landed cost.
 - Landed cost allocated to lines by value or weight (setting) and stored on the batch.
 - Brand schemes: purchase targets per period with slab rebates; expected rebate on dashboard.
 
