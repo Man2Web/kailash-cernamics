@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException, OnModuleInit } from "@nestjs/common";
-import { salesDocTotals, type SalesOrderInput } from "@gc/shared";
+import { salesDocTotals, type ListQuery, type Paged, type SalesOrderHoldInput, type SalesOrderInput } from "@gc/shared";
 import { z } from "zod";
 import { salesSplitSchema } from "@gc/shared";
 import { PrismaService, Tx } from "../../prisma/prisma.service";
@@ -11,6 +11,17 @@ import { ApprovalService } from "../../core/approval.service";
 import { CreditService } from "../../core/credit.service";
 import { ctx, stampCreate, stampUpdate } from "../../common/context";
 import { loadProducts, normaliseQty, pickBatch, productInclude, resolvePlace, spec } from "./sales.common";
+import { productUnitSelect, qtyText } from "../inventory/stock-helpers";
+
+const DAY_MS = 86_400_000;
+const IST_OFFSET_MS = 330 * 60_000;
+/** Calendar day number in India time, so hold days count whole days whatever the time of the order. */
+const istDay = (d: Date) => Math.floor((d.getTime() + IST_OFFSET_MS) / DAY_MS);
+
+export interface SoldDetailsQuery extends ListQuery {
+  hold?: "OVERDUE" | "ON_HOLD" | "NO_HOLD";
+  brandId?: string;
+}
 
 export const orderInclude = {
   party: true,
@@ -126,6 +137,8 @@ export class OrderService implements OnModuleInit {
         deliveryDate: input.deliveryDate ?? null,
         placeOfSupply: place.placeOfSupply,
         notes: input.notes ?? null,
+        customerHoldNote: input.customerHoldNote || null,
+        customerHoldDays: input.customerHoldDays ?? null,
         transportPaise: BigInt(input.transportPaise),
         loadingPaise: BigInt(input.loadingPaise),
         subtotalPaise: BigInt(totals.subtotalPaise),
@@ -160,6 +173,94 @@ export class OrderService implements OnModuleInit {
         },
       });
     }
+  }
+
+  /** Record what the customer asked (e.g. hold until the site is ready) and for how many days. */
+  async setCustomerHold(id: string, branchId: string, input: SalesOrderHoldInput) {
+    return this.prisma.tx(async (tx) => {
+      const before = await tx.salesOrder.findFirst({ where: { id, branchId, deletedAt: null } });
+      if (!before) throw new NotFoundException("Sales order not found");
+      if (before.status === "CANCELLED" || before.status === "COMPLETED") throw new BadRequestException("This order is closed; its hold cannot be changed");
+      const after = await tx.salesOrder.update({
+        where: { id },
+        data: { customerHoldNote: input.customerHoldNote || null, customerHoldDays: input.customerHoldDays ?? null, ...stampUpdate() },
+      });
+      await this.audit.log(
+        {
+          entity: "sales_order",
+          entityId: id,
+          action: "customer_hold",
+          before: { customerHoldNote: before.customerHoldNote, customerHoldDays: before.customerHoldDays },
+          after: { customerHoldNote: after.customerHoldNote, customerHoldDays: after.customerHoldDays },
+        },
+        tx,
+      );
+      return after;
+    });
+  }
+
+  /**
+   * Sold details: every line of a confirmed order whose stock is still reserved (ordered − billed), with the
+   * customer's hold note and how many days are left. Overdue holds first, then the oldest sales. No prices.
+   */
+  async soldDetails(branchId: string, q: SoldDetailsQuery): Promise<Paged<unknown>> {
+    const like = q.q ? { contains: q.q, mode: "insensitive" as const } : null;
+    const lines = await this.prisma.salesOrderLine.findMany({
+      where: {
+        deletedAt: null,
+        qtyPcs: { gt: this.prisma.salesOrderLine.fields.invoicedPcs },
+        order: { branchId, deletedAt: null, status: { in: ["APPROVED", "PARTIAL"] } },
+        ...(q.brandId ? { product: { brandId: q.brandId } } : {}),
+        ...(like
+          ? {
+              OR: [
+                { order: { number: like } },
+                { order: { party: { name: like } } },
+                { order: { party: { phone: like } } },
+                { order: { customerHoldNote: like } },
+                { product: { name: like } },
+                { product: { sku: like } },
+              ],
+            }
+          : {}),
+      },
+      include: {
+        order: { select: { id: true, number: true, date: true, customerHoldNote: true, customerHoldDays: true, party: { select: { id: true, name: true, phone: true } } } },
+        product: { select: productUnitSelect },
+        batch: { select: { batchNo: true, shadeCode: true } },
+      },
+    });
+    const godowns = await this.prisma.godown.findMany({ where: { id: { in: [...new Set(lines.map((l) => l.godownId).filter(Boolean) as string[])] } }, select: { id: true, name: true } });
+    const today = istDay(new Date());
+    const rows = lines.map((l) => {
+      const reservedPcs = l.qtyPcs - l.invoicedPcs;
+      const days = l.order.customerHoldDays;
+      const untilDay = days ? istDay(l.order.date) + days : null;
+      const daysLeft = untilDay === null ? null : untilDay - today;
+      return {
+        id: l.id,
+        orderId: l.order.id,
+        orderNo: l.order.number,
+        date: l.order.date,
+        customer: l.order.party,
+        product: { id: l.product.id, sku: l.product.sku, name: l.product.name, brand: l.product.brand?.name ?? null },
+        batch: l.batch ? { batchNo: l.batch.batchNo, shadeCode: l.batch.shadeCode } : null,
+        godown: godowns.find((g) => g.id === l.godownId)?.name ?? null,
+        reservedPcs,
+        reservedText: qtyText(reservedPcs, l.product),
+        holdNote: l.order.customerHoldNote,
+        holdDays: days,
+        holdUntil: untilDay === null ? null : new Date(untilDay * DAY_MS - IST_OFFSET_MS),
+        daysLeft,
+        holdStatus: daysLeft === null ? "NO_HOLD" : daysLeft < 0 ? "OVERDUE" : "ON_HOLD",
+      };
+    });
+    const filtered = q.hold ? rows.filter((r) => r.holdStatus === q.hold) : rows;
+    const rank = (r: (typeof rows)[number]) => (r.holdStatus === "OVERDUE" ? 0 : r.holdStatus === "ON_HOLD" ? 1 : 2);
+    filtered.sort((a, b) => rank(a) - rank(b) || (a.daysLeft ?? 0) - (b.daysLeft ?? 0) || a.date.getTime() - b.date.getTime() || a.orderNo.localeCompare(b.orderNo));
+    const page = q.page ?? 1;
+    const pageSize = q.pageSize ?? 25;
+    return { items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize };
   }
 
   async confirm(id: string, branchId: string) {

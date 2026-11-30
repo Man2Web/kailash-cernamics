@@ -164,6 +164,10 @@ export type SalesQuotationInput = z.infer<typeof salesQuotationSchema>;
 
 export const salesQuotationStatusSchema = z.object({ status: z.enum(["SENT", "ACCEPTED", "REJECTED"]) });
 
+/** Customer asked to hold the reserved goods: what they said, and for how many days from the order date. */
+const customerHoldNote = z.string().trim().max(500, "Hold note is too long").optional().nullable();
+const customerHoldDays = z.coerce.number().int().min(1, "Hold days must be at least 1").max(365, "Hold days can be at most 365").optional().nullable();
+
 export const salesOrderSchema = z.object({
   partyId: z.string().min(1, "Customer is required"),
   siteId: optId,
@@ -175,11 +179,24 @@ export const salesOrderSchema = z.object({
   notes: z.string().max(2000).optional().nullable(),
   transportPaise: paise.default(0),
   loadingPaise: paise.default(0),
+  customerHoldNote,
+  customerHoldDays,
   lines: z.array(salesLineSchema).min(1, "Add at least one line"),
   /** confirm right away: discount/credit checks + batch reservation */
   confirm: z.boolean().default(false),
 });
 export type SalesOrderInput = z.infer<typeof salesOrderSchema>;
+
+/** Change the customer hold on an order at any time while its stock is reserved. */
+export const salesOrderHoldSchema = z.object({ customerHoldNote, customerHoldDays });
+export type SalesOrderHoldInput = z.infer<typeof salesOrderHoldSchema>;
+
+export const SOLD_HOLD_FILTERS = ["OVERDUE", "ON_HOLD", "NO_HOLD"] as const;
+
+/** Where a sold item is on its way to the customer (Dispatch details). */
+export const DISPATCH_STATES = ["NOT_DISPATCHED", "READY", "PART_DISPATCHED", "DISPATCHED", "DELIVERED"] as const;
+export type DispatchState = (typeof DISPATCH_STATES)[number];
+export const DISPATCH_PERIODS = ["7", "30", "90", "365"] as const;
 
 export const salesSplitSchema = z.object({
   parts: z

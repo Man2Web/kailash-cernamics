@@ -26,7 +26,7 @@ const GROUPS: { module: string; title: string; note?: string }[] = [
   { module: "quotation", title: "Quotations" },
   { module: "order", title: "Sales orders" },
   { module: "invoice", title: "Invoices" },
-  { module: "dispatch", title: "Challans & dispatch" },
+  { module: "dispatch", title: "Dispatch details" },
   { module: "return", title: "Sales returns & credit notes" },
   { module: "purchase", title: "Purchase" },
   { module: "scheme", title: "Brand schemes" },

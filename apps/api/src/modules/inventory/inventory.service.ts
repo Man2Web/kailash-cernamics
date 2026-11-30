@@ -220,6 +220,65 @@ export class InventoryService implements OnModuleInit {
     };
   }
 
+  // ---------------------------------------------------------------- check stock (brand → size → product)
+
+  /** Sizes the brand's active products come in (every size in use when no brand is chosen). */
+  async checkSizes(brandId?: string) {
+    const rows = await this.prisma.product.findMany({
+      where: { deletedAt: null, isActive: true, sizeId: { not: null }, ...(brandId ? { brandId } : {}) },
+      select: { size: { select: { id: true, name: true } } },
+      distinct: ["sizeId"],
+    });
+    return rows
+      .map((r) => r.size)
+      .filter((s): s is { id: string; name: string } => !!s)
+      .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+  }
+
+  /** One product's stock at a glance: what is available, by batch and location, and its breakages. No prices. */
+  async checkStock(branchId: string, productId: string) {
+    const { product, totals, batches } = await this.productDetail(branchId, productId);
+    const where: Prisma.BreakageEntryWhereInput = { branchId, productId, deletedAt: null, status: { not: "CANCELLED" } };
+    const [recent, all] = await Promise.all([
+      this.prisma.breakageEntry.findMany({
+        where,
+        orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+        take: 10,
+        include: { godown: { select: { name: true } }, batch: { select: { batchNo: true, shadeCode: true } } },
+      }),
+      this.prisma.breakageEntry.aggregate({ where, _sum: { qtyPcs: true }, _count: true }),
+    ]);
+    const { mrpPaise: _mrp, ...plain } = product;
+    const totalBroken = all._sum.qtyPcs ?? 0;
+    return {
+      product: plain,
+      totals,
+      batches: batches.map((b) => ({
+        ...b,
+        batch: { id: b.batch.id, batchNo: b.batch.batchNo, shadeCode: b.batch.shadeCode, caliber: b.batch.caliber, grade: b.batch.grade },
+      })),
+      breakages: {
+        damagedPcs: totals.damaged,
+        damagedText: qtyText(totals.damaged, product),
+        totalPcs: totalBroken,
+        totalText: qtyText(totalBroken, product),
+        count: all._count,
+        recent: recent.map((e) => ({
+          id: e.id,
+          number: e.number,
+          date: e.date,
+          stage: e.stage,
+          qtyPcs: e.qtyPcs,
+          text: qtyText(e.qtyPcs, product),
+          reason: e.reason,
+          godown: e.godown.name,
+          batchNo: e.batch.batchNo,
+          shadeCode: e.batch.shadeCode,
+        })),
+      },
+    };
+  }
+
   async availability(branchId: string, productId: string) {
     const rows = await this.ledger.batchAvailability(this.prisma, productId, branchId);
     return rows.map((r) => ({ ...r, batch: stripBatchCost(r.batch) }));

@@ -12,6 +12,7 @@ import { ErrorState, LoadingPage } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
 import { DocForm } from "@/components/sales/doc-form";
 import { DocSummary } from "@/components/sales/doc-view";
+import { CustomerHoldSection } from "@/components/sales/customer-hold";
 import { ORDER_STATUS_LABEL } from "@/components/sales/doc-list";
 import { SplitDialog, toEditLines, useAvailability } from "@/components/sales/sales-kit";
 import { api, useApi } from "@/lib/api";
@@ -94,6 +95,8 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
             date: toDateInput(o.date),
             deliveryDate: o.deliveryDate ? toDateInput(o.deliveryDate) : "",
             notes: o.notes ?? "",
+            customerHoldNote: o.customerHoldNote ?? "",
+            customerHoldDays: o.customerHoldDays ? String(o.customerHoldDays) : "",
             transportPaise: Number(o.transportPaise),
             loadingPaise: Number(o.loadingPaise),
             lines: toEditLines(o.lines),
@@ -113,6 +116,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
         doc={o}
         extra={
           <>
+            <CustomerHoldSection order={o} canEdit={can("order.write")} onSaved={() => qc.invalidateQueries()} />
             {["APPROVED", "PENDING_APPROVAL"].includes(o.status) && can("order.write") && (
               <Section title="Reservations">
                 <ul className="divide-y divide-border text-[13px]">

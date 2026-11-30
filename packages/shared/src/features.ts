@@ -23,7 +23,7 @@ export const FEATURE_PARTS = [
   { key: "sales.quotations", module: "sales", label: "Quotations", description: "Room-wise quotations, revisions and sharing." },
   { key: "sales.orders", module: "sales", label: "Sales orders", description: "Orders that reserve stock from one batch." },
   { key: "sales.invoices", module: "sales", label: "Invoices", description: "Tax invoices, GST, e-invoice and e-way bill." },
-  { key: "sales.challans", module: "sales", label: "Challans & dispatch", description: "Delivery challans, vehicles and proof of delivery." },
+  { key: "sales.challans", module: "sales", label: "Dispatch details", description: "What was sold and its dispatch: delivery challans, vehicles and proof of delivery." },
   { key: "sales.returns", module: "sales", label: "Returns & credit notes", description: "Sales returns and the credit notes they raise." },
   // purchase
   { key: "purchase.orders", module: "purchase", label: "Purchase orders", description: "Orders to suppliers and brands." },
@@ -156,6 +156,8 @@ export function featureForRoute(path: string): AnyFeatureKey | undefined {
 const PAGE_FEATURE: [string, AnyFeatureKey][] = [
   ["/sales/quotations", "sales.quotations"],
   ["/sales/orders", "sales.orders"],
+  // reserved stock of sales orders, so it follows the Sales orders switch
+  ["/sales/sold", "sales.orders"],
   ["/sales/invoices", "sales.invoices"],
   ["/sales/challans", "sales.challans"],
   ["/sales/returns", "sales.returns"],

@@ -1,11 +1,19 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { z } from "zod";
-import { salesChallanSchema, salesDeliverSchema, salesDispatchSchema, weightKg } from "@gc/shared";
+import { salesChallanSchema, salesDeliverSchema, salesDispatchSchema, weightKg, type DispatchState, type ListQuery, type Paged } from "@gc/shared";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuditService } from "../../core/audit.service";
 import { NumberingService } from "../../core/numbering.service";
 import { stampCreate, stampUpdate } from "../../common/context";
 import { productInclude } from "./sales.common";
+import { productUnitSelect, qtyText } from "../inventory/stock-helpers";
+
+export interface DispatchDetailsQuery extends ListQuery {
+  state?: DispatchState;
+  /** invoices of the last N days */
+  period?: string;
+}
 
 export const challanInclude = {
   party: true,
@@ -26,6 +34,104 @@ export class DispatchService {
     private readonly audit: AuditService,
     private readonly numbering: NumberingService,
   ) {}
+
+  /**
+   * Dispatch details: every item sold on a posted invoice, with how much of it is on a challan, sent on a
+   * vehicle and delivered. Challan lines are matched to the invoice line by product (and batch when both
+   * have one). Newest invoices first. No prices.
+   */
+  async dispatchDetails(branchId: string, q: DispatchDetailsQuery): Promise<Paged<unknown>> {
+    const like = q.q ? { contains: q.q, mode: "insensitive" as const } : null;
+    const days = Number(q.period);
+    const since = days > 0 ? new Date(Date.now() - days * 86_400_000) : null;
+    const where: Prisma.InvoiceLineWhereInput = {
+      deletedAt: null,
+      invoice: { branchId, deletedAt: null, status: "POSTED", ...(since ? { date: { gte: since } } : {}) },
+      ...(like
+        ? {
+            OR: [
+              { invoice: { number: like } },
+              { invoice: { party: { name: like } } },
+              { invoice: { party: { phone: like } } },
+              { product: { name: like } },
+              { product: { sku: like } },
+              { invoice: { deliveryChallans: { some: { number: like } } } },
+              // vehicle numbers are stored without spaces ("TN37AB1234"); people type "TN 37 AB"
+              { invoice: { deliveryChallans: { some: { dispatches: { some: { vehicle: { number: { contains: q.q!.replace(/\s+/g, ""), mode: "insensitive" as const } } } } } } } },
+            ],
+          }
+        : {}),
+    };
+    const args = {
+      where,
+      include: {
+        invoice: { select: { id: true, number: true, date: true, party: { select: { name: true, phone: true } }, site: { select: { name: true } } } },
+        product: { select: productUnitSelect },
+        batch: { select: { batchNo: true, shadeCode: true } },
+      },
+      orderBy: [{ invoice: { date: "desc" as const } }, { invoice: { number: "desc" as const } }, { sortOrder: "asc" as const }],
+    };
+    const page = q.page ?? 1;
+    const pageSize = q.pageSize ?? 25;
+    // A state filter is worked out per line, so it needs every matching line; otherwise page in the database.
+    const [lines, total] = q.state
+      ? [await this.prisma.invoiceLine.findMany(args), 0]
+      : await Promise.all([this.prisma.invoiceLine.findMany({ ...args, skip: (page - 1) * pageSize, take: pageSize }), this.prisma.invoiceLine.count({ where })]);
+
+    const challans = await this.prisma.deliveryChallan.findMany({
+      where: { invoiceId: { in: [...new Set(lines.map((l) => l.invoiceId))] }, deletedAt: null, status: { not: "CANCELLED" } },
+      include: {
+        lines: { where: { deletedAt: null } },
+        dispatches: { where: { deletedAt: null, status: { not: "CANCELLED" } }, include: { vehicle: { select: { number: true } } }, orderBy: { dispatchedAt: "desc" } },
+      },
+      orderBy: { date: "asc" },
+    });
+
+    const rows = lines.map((l) => {
+      let onChallan = 0;
+      let dispatched = 0;
+      let delivered = 0;
+      const challanRefs: { id: string; number: string }[] = [];
+      let last: (typeof challans)[number]["dispatches"][number] | null = null;
+      for (const c of challans) {
+        if (c.invoiceId !== l.invoiceId) continue;
+        const qty = c.lines.filter((cl) => cl.productId === l.productId && (!l.batchId || !cl.batchId || cl.batchId === l.batchId)).reduce((a, cl) => a + cl.qtyPcs, 0);
+        if (!qty) continue;
+        onChallan += qty;
+        challanRefs.push({ id: c.id, number: c.number });
+        const d = c.dispatches[0];
+        if (d) {
+          dispatched += qty;
+          if (c.status === "COMPLETED" || d.deliveredAt) delivered += qty;
+          if (!last || d.dispatchedAt > last.dispatchedAt) last = d;
+        }
+      }
+      const state: DispatchState =
+        delivered >= l.qtyPcs ? "DELIVERED" : dispatched >= l.qtyPcs ? "DISPATCHED" : dispatched > 0 ? "PART_DISPATCHED" : onChallan > 0 ? "READY" : "NOT_DISPATCHED";
+      return {
+        id: l.id,
+        invoiceId: l.invoice.id,
+        invoiceNo: l.invoice.number,
+        date: l.invoice.date,
+        customer: l.invoice.party,
+        site: l.invoice.site?.name ?? null,
+        product: { id: l.product.id, sku: l.product.sku, name: l.product.name },
+        batch: l.batch ? { batchNo: l.batch.batchNo, shadeCode: l.batch.shadeCode } : null,
+        qtyPcs: l.qtyPcs,
+        qtyText: qtyText(l.qtyPcs, l.product),
+        dispatchedText: dispatched ? qtyText(Math.min(dispatched, l.qtyPcs), l.product) : null,
+        challans: challanRefs,
+        vehicle: last?.vehicle?.number ?? null,
+        driver: last ? [last.driverName, last.driverPhone].filter(Boolean).join(" · ") || null : null,
+        dispatchedAt: last?.dispatchedAt ?? null,
+        deliveredAt: last?.deliveredAt ?? null,
+        state,
+      };
+    });
+    if (!q.state) return { items: rows, total, page, pageSize };
+    const filtered = rows.filter((r) => r.state === q.state);
+    return { items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize };
+  }
 
   async get(id: string, branchId?: string) {
     const c = await this.prisma.deliveryChallan.findFirst({ where: { id, deletedAt: null, ...(branchId ? { branchId } : {}) }, include: challanInclude });

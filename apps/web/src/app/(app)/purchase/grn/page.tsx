@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { formatDate, formatINR } from "@gc/shared";
+import { formatDate } from "@gc/shared";
 import { PageHeader } from "@/components/common/page-header";
 import { DataTable } from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -53,7 +53,6 @@ export default function GrnListPage() {
           { accessorKey: "truckNo", header: "Truck", meta: { className: "whitespace-nowrap" } },
           { accessorKey: "supplierInvoiceNo", header: "Supplier inv." },
           { id: "godown", header: "Godown", meta: { exportValue: (r) => r.godown.name }, cell: ({ row }) => row.original.godown.name },
-          { accessorKey: "totalValuePaise", header: "Value", meta: { align: "right", exportValue: (r) => r.totalValuePaise / 100 }, cell: ({ row }) => (row.original.totalValuePaise ? formatINR(row.original.totalValuePaise) : "—") },
           { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
         ]}
       />
