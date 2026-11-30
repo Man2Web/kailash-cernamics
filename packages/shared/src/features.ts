@@ -156,6 +156,8 @@ export function featureForRoute(path: string): AnyFeatureKey | undefined {
 const PAGE_FEATURE: [string, AnyFeatureKey][] = [
   ["/sales/quotations", "sales.quotations"],
   ["/sales/orders", "sales.orders"],
+  // reserved stock of sales orders, so it follows the Sales orders switch
+  ["/sales/sold", "sales.orders"],
   ["/sales/invoices", "sales.invoices"],
   ["/sales/challans", "sales.challans"],
   ["/sales/returns", "sales.returns"],

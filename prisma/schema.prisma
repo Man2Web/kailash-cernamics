@@ -1145,41 +1145,45 @@ model QuotationLine {
 }
 
 model SalesOrder {
-  id             String           @id @default(uuid())
-  branchId       String
-  branch         Branch           @relation(fields: [branchId], references: [id])
-  number         String
-  date           DateTime
-  partyId        String
-  party          Party            @relation(fields: [partyId], references: [id])
-  siteId         String?
-  site           Site?            @relation(fields: [siteId], references: [id])
-  quotationId    String?
-  influencerId   String?
-  salespersonId  String?
-  status         DocStatus        @default(DRAFT)
-  approvalStatus ApprovalStatus?
-  holdReason     String?
-  placeOfSupply  String
-  deliveryDate   DateTime?
-  notes          String?
-  transportPaise BigInt           @default(0)
-  loadingPaise   BigInt           @default(0)
-  subtotalPaise  BigInt           @default(0)
-  discountPaise  BigInt           @default(0)
-  taxablePaise   BigInt           @default(0)
-  cgstPaise      BigInt           @default(0)
-  sgstPaise      BigInt           @default(0)
-  igstPaise      BigInt           @default(0)
-  roundOffPaise  BigInt           @default(0)
-  totalPaise     BigInt           @default(0)
-  lines          SalesOrderLine[]
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
-  createdBy      String?
-  updatedBy      String?
-  deletedAt      DateTime?
-  invoices       Invoice[]
+  id               String           @id @default(uuid())
+  branchId         String
+  branch           Branch           @relation(fields: [branchId], references: [id])
+  number           String
+  date             DateTime
+  partyId          String
+  party            Party            @relation(fields: [partyId], references: [id])
+  siteId           String?
+  site             Site?            @relation(fields: [siteId], references: [id])
+  quotationId      String?
+  influencerId     String?
+  salespersonId    String?
+  status           DocStatus        @default(DRAFT)
+  approvalStatus   ApprovalStatus?
+  holdReason       String?
+  /// customer asked to keep the goods (e.g. site not ready); separate from the approval hold above
+  customerHoldNote String?
+  /// days the customer asked us to hold the reserved stock, counted from the order date
+  customerHoldDays Int?
+  placeOfSupply    String
+  deliveryDate     DateTime?
+  notes            String?
+  transportPaise   BigInt           @default(0)
+  loadingPaise     BigInt           @default(0)
+  subtotalPaise    BigInt           @default(0)
+  discountPaise    BigInt           @default(0)
+  taxablePaise     BigInt           @default(0)
+  cgstPaise        BigInt           @default(0)
+  sgstPaise        BigInt           @default(0)
+  igstPaise        BigInt           @default(0)
+  roundOffPaise    BigInt           @default(0)
+  totalPaise       BigInt           @default(0)
+  lines            SalesOrderLine[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  createdBy        String?
+  updatedBy        String?
+  deletedAt        DateTime?
+  invoices         Invoice[]
 
   @@index([branchId, number])
   @@map("sales_order")

@@ -7,13 +7,16 @@ import {
   salesDeliverSchema,
   salesDispatchSchema,
   salesInvoiceSchema,
+  salesOrderHoldSchema,
   salesOrderSchema,
   salesQuotationSchema,
   salesQuotationStatusSchema,
   salesReturnSchema,
   salesSplitSchema,
   type SalesInvoiceInput,
+  type SalesOrderHoldInput,
   type SalesOrderInput,
+  SOLD_HOLD_FILTERS,
   type SalesQuotationInput,
   type SalesReturnInput,
 } from "@gc/shared";
@@ -24,10 +27,15 @@ import { ZodPipe } from "../../common/zod.pipe";
 import { paginate } from "../../common/pagination";
 import { docWhere, priceFor } from "./sales.common";
 import { QuotationService } from "./quotation.service";
-import { OrderService } from "./order.service";
+import { OrderService, type SoldDetailsQuery } from "./order.service";
 import { InvoiceService } from "./invoice.service";
 import { DispatchService } from "./dispatch.service";
 import { ReturnService } from "./return.service";
+
+const soldListSchema = listQuerySchema.extend({
+  hold: z.enum(SOLD_HOLD_FILTERS).optional(),
+  brandId: z.string().optional(),
+});
 
 const docListSchema = listQuerySchema.extend({
   status: z.string().optional(),
@@ -111,10 +119,23 @@ export class SalesOrdersController {
     return paginate(this.prisma.salesOrder, q, { where: docWhere(q, branchId), include: { party }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
   }
 
+  /** Sold details: reserved stock of confirmed orders with the customer's hold note and days left. */
+  @Get("sold")
+  @Perm("sales.read")
+  sold(@Query(new ZodPipe(soldListSchema)) q: SoldDetailsQuery, @BranchId() branchId: string) {
+    return this.svc.soldDetails(branchId, q);
+  }
+
   @Get(":id")
   @Perm("sales.read")
   get(@Param("id") id: string, @BranchId() branchId: string) {
     return this.svc.get(id, branchId);
+  }
+
+  @Patch(":id/hold")
+  @Perm("order.write")
+  hold(@Param("id") id: string, @Body(new ZodPipe(salesOrderHoldSchema)) body: SalesOrderHoldInput, @BranchId() branchId: string) {
+    return this.svc.setCustomerHold(id, branchId, body);
   }
 
   @Post()
