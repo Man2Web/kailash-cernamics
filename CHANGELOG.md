@@ -16,6 +16,10 @@
 - Sales orders carry a customer hold: what the customer asked (e.g. hold, site not ready) and for how many days from the order date. Set it on the order form, or add/edit it later on the order page or from Sold details.
 - Sales → Sold details lists every line of a confirmed order whose stock is still reserved: sold on, order, customer and phone, product and code, batch/shade, quantity held, warehouse, description, hold days, hold until and days left. Overdue holds come first in red; search, hold and brand filters, column chooser and Excel export. No prices.
 
+### Sales — Dispatch details
+- "Challans & dispatch" is now "Dispatch details" (menu, page, module switch and permission picker).
+- Its default view lists everything sold on posted invoices, item by item: date, invoice, customer and phone (and site), product and code, batch/shade, qty sold, qty dispatched, challan(s), vehicle, driver, sent and delivered dates, and a status (Not dispatched, Challan ready, Part dispatched, Dispatched, Delivered). Status and period filters; search by customer, phone, invoice, product, challan or vehicle (spaces ignored); column chooser and Excel export. No prices. The challan list stays as a second tab.
+
 ## [0.2.0] — 2026-10-24 (tile & sanitary inventory)
 
 ### Shade & lot control

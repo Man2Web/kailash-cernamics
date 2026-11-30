@@ -89,7 +89,7 @@ export const navGroups: NavGroup[] = [
       { href: "/sales/orders", label: "Sales orders", icon: ClipboardList, perm: "sales.read" },
       { href: "/sales/sold", label: "Sold details", icon: CalendarClock, perm: "sales.read" },
       { href: "/sales/invoices", label: "Invoices", icon: Receipt, perm: "sales.read" },
-      { href: "/sales/challans", label: "Challans & dispatch", icon: Truck, perm: "sales.read" },
+      { href: "/sales/challans", label: "Dispatch details", icon: Truck, perm: "sales.read" },
       { href: "/sales/returns", label: "Returns & credit notes", icon: Undo2, perm: "sales.read" },
       { href: "/parties/customers", label: "Customers", icon: Users, perm: "party.read" },
     ],

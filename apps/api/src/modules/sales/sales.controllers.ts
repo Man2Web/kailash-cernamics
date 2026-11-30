@@ -13,6 +13,8 @@ import {
   salesQuotationStatusSchema,
   salesReturnSchema,
   salesSplitSchema,
+  DISPATCH_PERIODS,
+  DISPATCH_STATES,
   type SalesInvoiceInput,
   type SalesOrderHoldInput,
   type SalesOrderInput,
@@ -29,12 +31,17 @@ import { docWhere, priceFor } from "./sales.common";
 import { QuotationService } from "./quotation.service";
 import { OrderService, type SoldDetailsQuery } from "./order.service";
 import { InvoiceService } from "./invoice.service";
-import { DispatchService } from "./dispatch.service";
+import { DispatchService, type DispatchDetailsQuery } from "./dispatch.service";
 import { ReturnService } from "./return.service";
 
 const soldListSchema = listQuerySchema.extend({
   hold: z.enum(SOLD_HOLD_FILTERS).optional(),
   brandId: z.string().optional(),
+});
+
+const dispatchDetailsSchema = listQuerySchema.extend({
+  state: z.enum(DISPATCH_STATES).optional(),
+  period: z.enum(DISPATCH_PERIODS).optional(),
 });
 
 const docListSchema = listQuerySchema.extend({
@@ -250,6 +257,13 @@ export class DispatchController {
       include: { party, invoice: { select: { id: true, number: true } }, dispatches: { where: { deletedAt: null }, select: { id: true, deliveredAt: true, vehicle: { select: { number: true } } } } },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     });
+  }
+
+  /** Dispatch details: every item sold with its challan, vehicle, driver and delivery state. */
+  @Get("challans/dispatch-details")
+  @Perm("sales.read")
+  dispatchDetails(@Query(new ZodPipe(dispatchDetailsSchema)) q: DispatchDetailsQuery, @BranchId() branchId: string) {
+    return this.svc.dispatchDetails(branchId, q);
   }
 
   @Get("challans/:id")
