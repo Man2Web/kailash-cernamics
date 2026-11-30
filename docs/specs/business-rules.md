@@ -41,12 +41,17 @@ With pcs_per_box = P and sqft_per_box = A:
 - Price comes from the customer's segment price list.
 - Line discount above the user's role limit → approval request to manager (in-app + WhatsApp).
 - Order beyond credit limit or with invoices past credit_days → held for approval.
+- Customer hold (separate from the approval hold): when a customer asks us to keep reserved goods, the order
+  records what they said and for how many days from the order date. Sold details lists reserved lines with
+  days left; an expired hold is only flagged (overdue first), it does not release the stock.
   Outstanding = ERP invoices − receipts, cross-checked with latest Tally ledger snapshot.
 - Influencer (architect, plumber…) tagged on quote/invoice; commission/points accrue only when the
   invoice is fully paid.
 
 ## Purchase and landed cost
 - GRN against PO records truck/container, freight, unloading and other charges.
+- GRN screens show no prices (client decision). A line's rate is taken from its PO line, otherwise the product's
+  last purchase rate (last posted GRN, then last PO); it still drives batch landed cost.
 - Landed cost allocated to lines by value or weight (setting) and stored on the batch.
 - Brand schemes: purchase targets per period with slab rebates; expected rebate on dashboard.
 

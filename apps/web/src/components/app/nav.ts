@@ -3,6 +3,7 @@ import {
   Bell,
   Boxes,
   Building2,
+  CalendarClock,
   CheckCheck,
   ClipboardCheck,
   ClipboardList,
@@ -20,6 +21,7 @@ import {
   MapPin,
   Package,
   PackageCheck,
+  PackageSearch,
   PackageMinus,
   PackageX,
   Palette,
@@ -85,6 +87,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { href: "/sales/quotations", label: "Quotations", icon: FileText, perm: "sales.read" },
       { href: "/sales/orders", label: "Sales orders", icon: ClipboardList, perm: "sales.read" },
+      { href: "/sales/sold", label: "Sold details", icon: CalendarClock, perm: "sales.read" },
       { href: "/sales/invoices", label: "Invoices", icon: Receipt, perm: "sales.read" },
       { href: "/sales/challans", label: "Dispatch details", icon: Truck, perm: "sales.read" },
       { href: "/sales/returns", label: "Returns & credit notes", icon: Undo2, perm: "sales.read" },
@@ -106,6 +109,7 @@ export const navGroups: NavGroup[] = [
   {
     label: "Inventory",
     items: [
+      { href: "/inventory/check", label: "Check stock", icon: PackageSearch, perm: "stock.read" },
       { href: "/inventory/stock", label: "Stock", icon: Boxes, perm: "stock.read" },
       { href: "/inventory/ledger", label: "Stock ledger", icon: History, perm: "stock.read" },
       { href: "/inventory/transfers", label: "Transfers", icon: Warehouse, perm: "stock.read" },
