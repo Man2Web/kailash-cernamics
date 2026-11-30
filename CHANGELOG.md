@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Sales — Dispatch details
+- "Challans & dispatch" is now "Dispatch details" (menu, page, module switch and permission picker).
+- Its default view lists everything sold on posted invoices, item by item: date, invoice, customer and phone (and site), product and code, batch/shade, qty sold, qty dispatched, challan(s), vehicle, driver, sent and delivered dates, and a status (Not dispatched, Challan ready, Part dispatched, Dispatched, Delivered). Status and period filters; search by customer, phone, invoice, product, challan or vehicle (spaces ignored); column chooser and Excel export. No prices. The challan list stays as a second tab.
+
 ## [0.2.0] — 2026-10-24 (tile & sanitary inventory)
 
 ### Shade & lot control

@@ -60,7 +60,7 @@ export default function ChallanPage({ params }: { params: Promise<{ id: string }
   return (
     <>
       <PageHeader
-        back={{ href: "/sales/challans", label: "Challans" }}
+        back={{ href: "/sales/challans", label: "Dispatch details" }}
         title={
           <span className="flex items-center gap-2">
             {c.number} <StatusBadge status={c.status} label={c.status === "COMPLETED" ? "Delivered" : c.status === "POSTED" ? "Ready" : undefined} />

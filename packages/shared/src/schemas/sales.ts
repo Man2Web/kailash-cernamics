@@ -181,6 +181,11 @@ export const salesOrderSchema = z.object({
 });
 export type SalesOrderInput = z.infer<typeof salesOrderSchema>;
 
+/** Where a sold item is on its way to the customer (Dispatch details). */
+export const DISPATCH_STATES = ["NOT_DISPATCHED", "READY", "PART_DISPATCHED", "DISPATCHED", "DELIVERED"] as const;
+export type DispatchState = (typeof DISPATCH_STATES)[number];
+export const DISPATCH_PERIODS = ["7", "30", "90", "365"] as const;
+
 export const salesSplitSchema = z.object({
   parts: z
     .array(z.object({ batchId: z.string().min(1), godownId: optId, qtyPcs: z.coerce.number().int().positive() }))
