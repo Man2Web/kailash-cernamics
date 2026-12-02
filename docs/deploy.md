@@ -42,7 +42,7 @@ worker and web on the KVM 4 alongside other projects (CPU/memory limits set per 
    (later add `https://crm.kailashceramics.com:3000` once the A record `crm → 82.29.165.177` exists
    in the vnetindia/man2web DNS panel; the domain is not in the Hostinger account).
 3. Environment Variables: Coolify fills the SERVICE_* secrets. Owner's first password =
-   `SERVICE_PASSWORD_OWNER` (login `admin@kailashceramics.com`). `SEED_DEMO=true` loads demo data;
+   `SERVICE_PASSWORD_OWNER` (login `admin@kcvlr.com`). `SEED_DEMO=true` loads demo data;
    set `false` before go-live. Demo role logins stay disabled (`SEED_DEMO_USERS=false`).
 4. Deploy. Health: `https://<domain>/health` (web) and `https://<domain>/api/health` (through web).
 

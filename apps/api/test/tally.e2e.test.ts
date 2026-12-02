@@ -34,7 +34,7 @@ describe("tally sync: queue, ack, retry, inbound", () => {
   });
 
   it("returns masters before vouchers, and ack stores GUIDs and marks the invoice synced", async () => {
-    const inv = await postedInvoice(t.prisma, { branchId: t.base.branch.id, partyId: f.customer.id, productId: f.product.id, number: "KC/CBE/26-27/0001", daysAgo: 0, totalPaise: 118_000 });
+    const inv = await postedInvoice(t.prisma, { branchId: t.base.branch.id, partyId: f.customer.id, productId: f.product.id, number: "KC/VLR/26-27/0001", daysAgo: 0, totalPaise: 118_000 });
     const q = t.app.get(TallyQueueService);
     await t.prisma.$transaction((tx) => q.enqueueVoucher(tx, { entityType: "INVOICE", entityId: inv.id, branchId: t.base.branch.id, partyId: f.customer.id, productIds: [f.product.id] }));
     const pull = await agentCall("get", "/api/tally/queue?limit=50");
@@ -42,7 +42,7 @@ describe("tally sync: queue, ack, retry, inbound", () => {
     expect(pull.body.items.map((i: { entityType: string }) => i.entityType)).toEqual(["LEDGER", "STOCK_ITEM", "INVOICE"]);
     const invItem = pull.body.items[2];
     expect(invItem.xml).toContain(`REMOTEID="erp-invoice-${inv.id}"`);
-    expect(invItem.xml).toContain("<VOUCHERNUMBER>KC/CBE/26-27/0001</VOUCHERNUMBER>");
+    expect(invItem.xml).toContain("<VOUCHERNUMBER>KC/VLR/26-27/0001</VOUCHERNUMBER>");
     expect(invItem.xml).toContain("Output CGST");
 
     for (const [i, it] of pull.body.items.entries()) {
@@ -61,7 +61,7 @@ describe("tally sync: queue, ack, retry, inbound", () => {
   });
 
   it("failures back off 1/5/30 minutes then mark FAILED; retry resets", async () => {
-    const inv = await postedInvoice(t.prisma, { branchId: t.base.branch.id, partyId: f.customer.id, productId: f.product.id, number: "KC/CBE/26-27/0002", daysAgo: 0, totalPaise: 59_000 });
+    const inv = await postedInvoice(t.prisma, { branchId: t.base.branch.id, partyId: f.customer.id, productId: f.product.id, number: "KC/VLR/26-27/0002", daysAgo: 0, totalPaise: 59_000 });
     const q = t.app.get(TallyQueueService);
     const row = await t.prisma.$transaction((tx) => q.enqueue(tx, { entityType: "INVOICE", entityId: inv.id, branchId: t.base.branch.id }));
     const waits: number[] = [];
@@ -90,11 +90,11 @@ describe("tally sync: queue, ack, retry, inbound", () => {
   });
 
   it("inbound receipt from Tally allocates to the invoice by bill reference, once", async () => {
-    const inv = await postedInvoice(t.prisma, { branchId: t.base.branch.id, partyId: f.customer.id, productId: f.product.id, number: "KC/CBE/26-27/0050", daysAgo: 3, totalPaise: 80_000 });
+    const inv = await postedInvoice(t.prisma, { branchId: t.base.branch.id, partyId: f.customer.id, productId: f.product.id, number: "KC/VLR/26-27/0050", daysAgo: 3, totalPaise: 80_000 });
     const body = {
       kind: "VOUCHER",
       lastAlterId: 345,
-      items: [{ guid: "tally-rcpt-1", voucherType: "Receipt", voucherNumber: "R-12", date: "20261020", partyName: f.customer.name, amountPaise: 50_000, billRefs: [{ name: "KC/CBE/26-27/0050", amountPaise: 50_000 }] }],
+      items: [{ guid: "tally-rcpt-1", voucherType: "Receipt", voucherNumber: "R-12", date: "20261020", partyName: f.customer.name, amountPaise: 50_000, billRefs: [{ name: "KC/VLR/26-27/0050", amountPaise: 50_000 }] }],
     };
     const res = await agentCall("post", "/api/tally/inbound", body);
     expect(res.status).toBe(200);

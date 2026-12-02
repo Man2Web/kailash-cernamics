@@ -8,7 +8,7 @@ Put files here; real customer data goes in `samples/` (git-ignored) — never co
 
 ## Company
 - [ ] Fill `templates/branches.csv` (branch, address, GSTIN, state code, godowns)
-- [ ] Number series format per document (e.g. KC/CBE/26-27/0001)
+- [ ] Number series format per document (e.g. KC/VLR/26-27/0001)
 
 ## Products
 - [ ] Fill `templates/product-master-template.csv` (50+ sample rows is enough to start)

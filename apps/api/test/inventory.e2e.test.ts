@@ -60,7 +60,7 @@ describe("inventory: ledger, transfers, adjustments, breakage, reports", () => {
       lines: [{ productId: f.tile.id, batchId: batchS1, qtyPcs: 8, fromStockType: "SALEABLE", toStockType: "DISPLAY" }],
     });
     expect(res.status).toBe(201);
-    expect(res.body.number).toMatch(/^ST\/CBE\//);
+    expect(res.body.number).toMatch(/^ST\/VLR\//);
     const d = await owner.get(`/api/stock/products/${f.tile.id}`);
     expect(d.body.totals.saleable).toBe(288);
     expect(d.body.totals.display).toBe(8);

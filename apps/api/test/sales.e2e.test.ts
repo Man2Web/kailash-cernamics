@@ -60,7 +60,7 @@ describe("sales: quotation → order → invoice, returns", () => {
     });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     const q = res.body;
-    expect(q.number).toMatch(/^QT\/CBE\/\d{2}-\d{2}\/0001$/);
+    expect(q.number).toMatch(/^QT\/VLR\/\d{2}-\d{2}\/0001$/);
     const floor = q.rooms[0].areas[0];
     expect(floor.areaSqft).toBe(120);
     expect(floor.wastagePct).toBe(5);
@@ -120,7 +120,7 @@ describe("sales: quotation → order → invoice, returns", () => {
     const posted = await owner.post(`/api/invoices/${draft.body.id}/post`);
     expect(posted.status, JSON.stringify(posted.body)).toBe(201);
     const inv = posted.body;
-    expect(inv.number).toMatch(/^KC\/CBE\/\d{2}-\d{2}\/0001$/);
+    expect(inv.number).toMatch(/^KC\/VLR\/\d{2}-\d{2}\/0001$/);
     expect(inv.status).toBe("POSTED");
     expect(inv.isInterState).toBe(false);
     expect(inv.cgstPaise).toBeGreaterThan(0);
@@ -216,7 +216,7 @@ describe("sales: quotation → order → invoice, returns", () => {
   it("challan + dispatch + delivery for a posted invoice", async () => {
     const c = await owner.post("/api/challans", { invoiceId: ids.igstInvoice });
     expect(c.status, JSON.stringify(c.body)).toBe(201);
-    expect(c.body.number).toMatch(/^DC\/CBE/);
+    expect(c.body.number).toMatch(/^DC\/VLR/);
     const d = await owner.post(`/api/challans/${c.body.id}/dispatch`, { vehicleNo: "TN 37 AB 1234", driverName: "Ravi", loadingPaise: 20000 });
     expect(d.status, JSON.stringify(d.body)).toBe(201);
     const del = await owner.post(`/api/dispatches/${d.body.id}/deliver`, { podPhoto: "/api/files/pod/x.jpg" });

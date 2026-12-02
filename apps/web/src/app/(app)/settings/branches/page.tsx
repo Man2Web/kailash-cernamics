@@ -69,7 +69,7 @@ const branches: MasterConfig<Branch> = {
     activeCol,
   ],
   fields: [
-    { name: "code", label: "Code (e.g. CBE)", type: "text", required: true },
+    { name: "code", label: "Code (e.g. VLR)", type: "text", required: true },
     { name: "name", label: "Name", type: "text", required: true },
     { name: "city", label: "City", type: "text" },
     { name: "state", label: "State name", type: "text" },

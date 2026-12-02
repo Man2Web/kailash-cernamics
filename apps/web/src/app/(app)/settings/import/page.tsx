@@ -52,7 +52,7 @@ const SAMPLE: Record<keyof typeof TEMPLATES, Record<string, string>[]> = {
     { sku: "SN-HW-WC-ONE", name: "One-piece WC Rimless", brand: "Hindware", category_type: "SANITARY", series: "Elite", size_mm: "", finish: "Glossy", color: "White", hsn: "6910", gst_rate: "18", uom_type: "UNIT", pcs_per_box: "", sqft_per_box: "", weight_per_box_kg: "", mrp_per_box: "", mrp_per_unit: "18500", allow_loose_sale: "false", image_file: "" },
   ],
   parties: [
-    { name: "Sri Murugan Constructions", type: "CUSTOMER", segment: "BUILDER", phone: "9842012345", email: "", gstin: "", state_code: "33", city: "Coimbatore", billing_address: "Coimbatore", credit_limit: "1500000", credit_days: "30", opening_balance: "0" },
+    { name: "Sri Murugan Constructions", type: "CUSTOMER", segment: "BUILDER", phone: "9842012345", email: "", gstin: "", state_code: "33", city: "Vellore", billing_address: "Coimbatore", credit_limit: "1500000", credit_days: "30", opening_balance: "0" },
   ],
   "opening-stock": [
     { sku: "TL-KJ-6012-CAL", godown_code: "MAIN", rack_code: "A1", batch_no: "KJ2610A", shade_code: "S1", caliber: "C2", grade: "PREMIUM", boxes: "24", loose_pcs: "1", landed_cost_per_box: "1850" },

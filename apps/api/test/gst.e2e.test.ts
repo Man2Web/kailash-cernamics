@@ -36,8 +36,8 @@ describe("gst: e-invoice and e-way bill", () => {
           },
         },
       });
-    ids.b2b = (await mk(b2b.id, "KC/CBE/26-27/0001", "POSTED")).id;
-    ids.b2c = (await mk(b2c.id, "KC/CBE/26-27/0002", "POSTED")).id;
+    ids.b2b = (await mk(b2b.id, "KC/VLR/26-27/0001", "POSTED")).id;
+    ids.b2c = (await mk(b2c.id, "KC/VLR/26-27/0002", "POSTED")).id;
     ids.draft = (await mk(b2b.id, null, "DRAFT")).id;
   });
 
@@ -50,7 +50,7 @@ describe("gst: e-invoice and e-way bill", () => {
     const res = await owner.get(`/api/gst/einvoice/${ids.b2b}/payload`);
     expect(res.status).toBe(200);
     expect(res.body.applicable).toBe(true);
-    expect(res.body.payload.DocDtls.No).toBe("KC/CBE/26-27/0001");
+    expect(res.body.payload.DocDtls.No).toBe("KC/VLR/26-27/0001");
     expect(res.body.payload.ValDtls.TotInvVal).toBe(754);
   });
 

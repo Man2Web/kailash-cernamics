@@ -7,7 +7,7 @@ import { DEFAULT_ROLES, PERMISSIONS, permissionModule } from "@gc/shared";
 
 export const SEED_PASSWORD = "Kailash@123";
 export const SEED_USERS = [
-  { email: "admin@kailashceramics.com", name: "Super Admin", role: "OWNER" },
+  { email: "admin@kcvlr.com", name: "Super Admin", role: "OWNER" },
   { email: "manager@kailashceramics.com", name: "Branch Manager", role: "BRANCH_MANAGER" },
   { email: "sales@kailashceramics.com", name: "Sales Counter", role: "SALES" },
   { email: "accounts@kailashceramics.com", name: "Accounts", role: "ACCOUNTS" },
@@ -18,16 +18,16 @@ export async function seedBase(prisma: PrismaClient) {
   const company =
     (await prisma.company.findFirst()) ??
     (await prisma.company.create({
-      data: { name: "KAILAS CERAMIX", legalName: "KAILAS CERAMIX", address: "Coimbatore, Tamil Nadu", phone: "", email: "accounts@kailashceramics.com" },
+      data: { name: "KAILAS CERAMIX", legalName: "KAILAS CERAMIX", address: "Vellore, Tamil Nadu", phone: "", email: "accounts@kailashceramics.com" },
     }));
 
   const branch = await prisma.branch.upsert({
-    where: { code: "CBE" },
+    where: { code: "VLR" },
     create: {
       companyId: company.id,
-      code: "CBE",
-      name: "KAILAS CERAMIX - Main",
-      city: "Coimbatore",
+      code: "VLR",
+      name: "KAILAS CERAMIX - Vellore",
+      city: "Vellore",
       state: "Tamil Nadu",
       stateCode: "33",
       gstin: "33AABCG1234F1Z5",

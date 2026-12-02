@@ -49,7 +49,7 @@ const EMPTY: PartyInput = {
   stateCode: "33",
   billingAddress: "",
   shippingAddress: "",
-  city: "Coimbatore",
+  city: "Vellore",
   creditLimitPaise: 0,
   creditDays: 0,
   openingBalancePaise: 0,

@@ -3,7 +3,7 @@ import { DOC_PREFIX, DocType, financialYear, formatDocNo } from "@gc/shared";
 import { Tx } from "../prisma/prisma.service";
 
 /**
- * Number series per branch per financial year, e.g. KC/CBE/26-27/0001. The upsert takes a row lock,
+ * Number series per branch per financial year, e.g. KC/VLR/26-27/0001. The upsert takes a row lock,
  * so concurrent posts get distinct numbers; numbers are never reused (cancelled docs keep theirs).
  */
 @Injectable()

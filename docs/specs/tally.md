@@ -60,7 +60,7 @@ Import a sales voucher:
           <VOUCHER REMOTEID="erp-inv-6f1c..." VCHTYPE="Sales" ACTION="Create" OBJVIEW="Invoice Voucher View">
             <DATE>20261024</DATE>
             <VOUCHERTYPENAME>Sales</VOUCHERTYPENAME>
-            <VOUCHERNUMBER>KC/CBE/26-27/0001</VOUCHERNUMBER>
+            <VOUCHERNUMBER>KC/VLR/26-27/0001</VOUCHERNUMBER>
             <PARTYLEDGERNAME>Sri Murugan Constructions</PARTYLEDGERNAME>
             <ISINVOICE>Yes</ISINVOICE>
             <!-- ALLINVENTORYENTRIES.LIST per item, LEDGERENTRIES.LIST for party, CGST, SGST, round-off -->

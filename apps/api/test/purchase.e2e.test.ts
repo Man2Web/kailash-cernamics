@@ -24,7 +24,7 @@ describe("purchase: PO → GRN with landed cost → purchase invoice → debit n
   it("creates and approves a purchase order", async () => {
     const res = await owner.post("/api/purchase-orders", { supplierId: f.supplier.id, brandId: f.brand.id, lines: [{ productId: f.tile.id, qtyPcs: 800, ratePaise: 10000, gstRate: 18 }] });
     expect(res.status).toBe(201);
-    expect(res.body.number).toMatch(/^PO\/CBE\/\d\d-\d\d\/0001$/);
+    expect(res.body.number).toMatch(/^PO\/VLR\/\d\d-\d\d\/0001$/);
     // 800 × ₹100 = ₹80,000 + 18% = ₹94,400
     expect(res.body.totalPaise).toBe(9_440_000);
     poId = res.body.id;

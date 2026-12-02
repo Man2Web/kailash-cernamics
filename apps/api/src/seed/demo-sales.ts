@@ -77,7 +77,7 @@ async function freeStock(prisma: PrismaClient | Tx, branchId: string) {
  */
 export async function seedDemoSales(prisma: PrismaClient, base: Base) {
   const branch = base.branch;
-  const owner = await prisma.user.findUnique({ where: { email: "admin@kailashceramics.com" } });
+  const owner = await prisma.user.findUnique({ where: { email: "admin@kcvlr.com" } });
   const by = { createdBy: owner?.id ?? null, updatedBy: owner?.id ?? null };
   const products = await prisma.product.findMany({ where: { deletedAt: null, isActive: true }, include: { category: true, size: true } });
   const customers = await prisma.party.findMany({ where: { type: { in: ["CUSTOMER", "BOTH"] }, deletedAt: null }, include: { sites: true } });

@@ -58,5 +58,5 @@ With pcs_per_box = P and sqft_per_box = A:
 ## GST and documents
 - Intra-state: CGST + SGST; inter-state: IGST; decided by branch state vs place of supply.
 - E-invoice (IRN + QR) and e-way bill through a GSP API when applicable; store IRN, ack no, e-way no.
-- Number series per branch per financial year (e.g. KC/CBE/25-26/0001). Never reuse a cancelled number.
+- Number series per branch per financial year (e.g. KC/VLR/25-26/0001). Never reuse a cancelled number.
 - Posted invoices are never edited: cancel (and cancel IRN within the allowed window) and re-issue.

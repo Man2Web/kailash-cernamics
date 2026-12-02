@@ -50,7 +50,7 @@ describe("shade & lot control, analysis, reorder planner", () => {
     await p.invoice.create({
       data: {
         branchId,
-        number: "KC/CBE/26-27/0001",
+        number: "KC/VLR/26-27/0001",
         date: new Date(Date.now() - 10 * 86400000),
         partyId: customer.id,
         placeOfSupply: "33",
@@ -123,7 +123,7 @@ describe("shade & lot control, analysis, reorder planner", () => {
     expect(po.status).toBe(201);
     const saved = await t.prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.body.id }, include: { lines: true } });
     expect(saved.status).toBe("DRAFT");
-    expect(saved.number).toMatch(/^PO\/CBE\//);
+    expect(saved.number).toMatch(/^PO\/VLR\//);
     expect(saved.lines[0]).toMatchObject({ qtyPcs: 24, gstRate: 18 });
     expect(Number(saved.lines[0].ratePaise)).toBe(5000);
 
