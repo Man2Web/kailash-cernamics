@@ -6,7 +6,7 @@ import { ProductForm } from "@/components/masters/product-form";
 export default function NewProductPage() {
   return (
     <>
-      <PageHeader title="New product" back={{ href: "/catalogue/products", label: "Products" }} />
+      <PageHeader title="Add product" back={{ href: "/catalogue/products", label: "Product master" }} />
       <ProductForm />
     </>
   );
