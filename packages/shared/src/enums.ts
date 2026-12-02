@@ -97,7 +97,7 @@ export const DOC_TYPES = [
 ] as const;
 export type DocType = (typeof DOC_TYPES)[number];
 
-/** Default prefix per document type, used in number series like KC/CBE/26-27/0001. */
+/** Default prefix per document type, used in number series like KC/VLR/26-27/0001. */
 export const DOC_PREFIX: Record<DocType, string> = {
   QUOTATION: "QT",
   SALES_ORDER: "SO",

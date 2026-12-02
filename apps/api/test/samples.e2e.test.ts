@@ -69,7 +69,7 @@ describe("sanitary variants, samples, display boards, breakage claims", () => {
     });
     expect(issue.status).toBe(201);
     expect(issue.body.status).toBe("OPEN");
-    expect(issue.body.number).toMatch(/^SM\/CBE\//);
+    expect(issue.body.number).toMatch(/^SM\/VLR\//);
     expect(await bal(tileBatchId, g, "SALEABLE")).toBe(before - 4);
     expect(await bal(tileBatchId, g, "SAMPLE")).toBe(4);
 
@@ -122,7 +122,7 @@ describe("sanitary variants, samples, display boards, breakage claims", () => {
     const claim = await owner.post("/api/breakage-claims", { supplierId: fx.supplier.id, entryIds: [cand.body[0].id], notes: "Unloading breakage" });
     expect(claim.status).toBe(201);
     expect(claim.body.claimedPaise).toBe(60000);
-    expect(claim.body.number).toMatch(/^BC\/CBE\//);
+    expect(claim.body.number).toMatch(/^BC\/VLR\//);
     expect((await owner.get(`/api/breakage-claims/candidates?supplierId=${fx.supplier.id}`)).body).toHaveLength(0);
     expect((await owner.post(`/api/breakage-claims/${claim.body.id}/submit`)).status).toBe(201);
     const over = await owner.post(`/api/breakage-claims/${claim.body.id}/settle`, { settlementType: "CREDIT_NOTE", settledPaise: 99999 });

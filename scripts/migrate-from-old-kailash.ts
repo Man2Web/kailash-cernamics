@@ -49,6 +49,9 @@ const DEFAULT_ROLE_MAP: Record<string, string> = {
   ATTENDANCE_DISPLAY: "ATTENDANCE_DISPLAY",
 };
 const ROLE_MAP: Record<string, string> = { ...DEFAULT_ROLE_MAP, ...(process.env.ROLE_MAP ? JSON.parse(process.env.ROLE_MAP) : {}) };
+// The Super Admin signs in as admin@kcvlr.com. An old admin@kailashceramics.com account is the same person.
+const OWNER_EMAIL = "admin@kcvlr.com";
+const OWNER_ALIASES = new Set(["admin@kailashceramics.com"]);
 const PLACEHOLDERS = new Set(["manager@", "sales@", "accounts@", "godown@"].map((p) => `${p}kailashceramics.com`));
 const ROLE_PRIORITY =["OWNER", "BRANCH_MANAGER", "ACCOUNTS", "GODOWN", "SALES", "ATTENDANCE_DISPLAY"];
 
@@ -103,7 +106,8 @@ async function main() {
         let made = 0, had = 0;
         const userIdByOldId = new Map<string, string>();
         for (const u of oldUsers) {
-          const email = u.email.trim().toLowerCase();
+          const raw = u.email.trim().toLowerCase();
+          const email = OWNER_ALIASES.has(raw) ? OWNER_EMAIL : raw;
           const names = oldRoles.filter((r) => r.user_id === u.id).map((r) => r.name);
           const custom = names.filter((n) => n.startsWith("CUSTOM_ACCESS"));
           if (custom.length) warnings.push(`${email} had custom access in the old app. Re-choose it in Office > Employees > Access.`);
@@ -127,7 +131,7 @@ async function main() {
               made++;
               continue;
             }
-            if (email === "admin@kailashceramics.com") warnings.push("admin@kailashceramics.com already exists as the new Super Admin, so it was kept. Its password is the one set for this app, not the old app's.");
+            if (email === OWNER_EMAIL) warnings.push(`${raw} is the Super Admin, who signs in here as ${OWNER_EMAIL}. That login was kept with the password set for this app, not the old app's.`);
             had++;
             continue;
           }

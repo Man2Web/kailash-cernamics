@@ -16,7 +16,7 @@ export function financialYear(d: Date = new Date()): string {
   return `${yy(start)}-${yy(start + 1)}`;
 }
 
-/** "KC/CBE/26-27/0001" */
+/** "KC/VLR/26-27/0001" */
 export function formatDocNo(prefix: string, branchCode: string, fy: string, n: number, padding = 4): string {
   return `${prefix}/${branchCode}/${fy}/${String(n).padStart(padding, "0")}`;
 }

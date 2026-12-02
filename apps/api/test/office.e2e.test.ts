@@ -309,7 +309,7 @@ describe("office: employees and attendance", () => {
   it("access choices are validated, and the Super Admin account cannot be restricted", async () => {
     const user = await t.prisma.user.findUniqueOrThrow({ where: { email: "custom@test.local" } });
     expect((await owner.put(`/api/users/${user.id}/access`, { useCustomAccess: true, codes: ["not.a.permission"] })).status).toBe(400);
-    const admin = await t.prisma.user.findUniqueOrThrow({ where: { email: "admin@kailashceramics.com" } });
+    const admin = await t.prisma.user.findUniqueOrThrow({ where: { email: "admin@kcvlr.com" } });
     expect((await owner.put(`/api/users/${admin.id}/access`, { useCustomAccess: true, codes: ["stock.read"] })).status).toBe(400);
     expect((await owner.put("/api/users/00000000-0000-0000-0000-000000000000/access", { useCustomAccess: false, codes: [] })).status).toBe(404);
     const bad = await owner.post("/api/employees/with-login", {

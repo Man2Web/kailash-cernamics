@@ -19,7 +19,7 @@ async function nextNo(prisma: PrismaClient, branchId: string, branchCode: string
 /** Demo data for the accounts + CRM module (receipts, cheque, supplier payment, leads, visits, Tally agent). Idempotent. */
 export async function seedDemoAccounts(prisma: PrismaClient, base: Awaited<ReturnType<typeof seedBase>>) {
   const branch = base.branch;
-  const owner = await prisma.user.findUniqueOrThrow({ where: { email: "admin@kailashceramics.com" } });
+  const owner = await prisma.user.findUniqueOrThrow({ where: { email: "admin@kcvlr.com" } });
   const sales = await prisma.user.findUnique({ where: { email: "sales@kailashceramics.com" } });
 
   // ---------------------------------------------------------------- receipts against posted invoices

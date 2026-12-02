@@ -17,7 +17,7 @@ pnpm dev                        # web http://localhost:3000 · api http://localh
 ```
 
 Seed logins (password `Kailash@123`, change before sharing any environment):
-admin@ · manager@ · sales@ · accounts@ · godown@kailashceramics.com
+admin@kcvlr.com (Super Admin) · manager@ · sales@ · accounts@ · godown@kailashceramics.com
 
 Checks before calling anything done: `pnpm lint && pnpm typecheck && pnpm test`
 (API e2e tests use `TEST_DATABASE_URL` and truncate that database).

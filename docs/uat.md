@@ -24,7 +24,7 @@ tester and date. Every flow in docs/phases.md has at least one row. Logins come 
 | 3.2 | Revision & share | Revise the quote; share on WhatsApp; print | Rev 2 shown with same number; WhatsApp opens with link; A4 print looks branded | | |
 | 3.3 | Quote → order | Convert to sales order | Prices kept; each line reserves from ONE shade batch; short batch opens split dialog | | |
 | 3.4 | Discount approval | Sales user gives 12% discount (limit 5%) | Order waits in Approvals; manager approves; order confirms | | |
-| 3.5 | Invoice GST | Invoice a Tamil Nadu customer and a Kerala customer | TN: CGST+SGST; Kerala: IGST; numbers KC/CBE/26-27/000n in sequence | | |
+| 3.5 | Invoice GST | Invoice a Tamil Nadu customer and a Kerala customer | TN: CGST+SGST; Kerala: IGST; numbers KC/VLR/26-27/000n in sequence | | |
 | 3.6 | Cancel | Cancel a posted invoice with reason | Stock returns; number is not reused; Tally gets a cancellation | | |
 | 3.7 | Challan & dispatch | Challan for the invoice; dispatch with vehicle, loading ₹500; upload POD | Delivered status with photo | | |
 | 3.8 | Shade warning | Deliver a different shade of the same tile to the same site | Warning shown before posting | | |

@@ -19,7 +19,7 @@ Notes
 - Products with no HSN get `0000`; invalid GSTINs are blanked. The script lists every case.
 - Users who had **custom access** in the old app get their role's access; re-choose their access in
   Office > Employees (Super Admin only).
-- The Super Admin account `admin@kailashceramics.com` is created by the new app with the password Coolify generates
+- The Super Admin account `admin@kcvlr.com` is created by the new app with the password Coolify generates
   (`SERVICE_PASSWORD_OWNER`); the old Super Admin password is not copied for that one address.
 
 ## Safety rules
@@ -43,7 +43,7 @@ Notes
 3. Environment Variables: leave the generated secrets. Set `APP_URL` to the same temporary address.
    `SEED_DEMO` is `false` by default: keep it that way.
 4. Deploy. When all five services are healthy, open the address and sign in as
-   `admin@kailashceramics.com` with the `SERVICE_PASSWORD_OWNER` value from Coolify. Change it in My account.
+   `admin@kcvlr.com` with the `SERVICE_PASSWORD_OWNER` value from Coolify. Change it in My account.
 
 ### 3. Back up, then move the data
 1. Back up the OLD database (rule 1) and confirm it.

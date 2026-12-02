@@ -37,7 +37,7 @@ export async function createTestApp(): Promise<TestCtx> {
 }
 
 /** Logged-in supertest agent; every write gets a fresh Idempotency-Key unless one is given. */
-export async function loginAs(app: INestApplication, email = "admin@kailashceramics.com") {
+export async function loginAs(app: INestApplication, email = "admin@kcvlr.com") {
   const agent = request.agent(app.getHttpServer());
   const res = await agent.post("/api/auth/login").send({ email, password: SEED_PASSWORD });
   if (res.status !== 200) throw new Error(`login failed for ${email}: ${res.status} ${JSON.stringify(res.body)}`);

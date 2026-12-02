@@ -25,6 +25,12 @@
 - Totals for the filtered stock at the top: products (and how many in stock), tile boxes and sq ft, sanitary/other units, low-stock products and damaged stock.
 - Brand-wise view: each brand's products, available stock, tiles area, reserved, damaged and low-stock count; clicking a brand shows its products. Brand and category columns added to the product view. No prices.
 
+### Settings — single Vellore branch and Super Admin login
+- The branch is now "KAILAS CERAMIX - Vellore", code VLR (was CBE, Coimbatore). A data migration renames it in place, so all its stock, documents and number series stay. New numbers read KC/VLR/26-27/…; numbers already issued keep CBE.
+- The demo Tiruppur branch is no longer seeded; the migration retires it where it exists (soft delete, history kept).
+- The Super Admin signs in as admin@kcvlr.com (the migration moves admin@kailashceramics.com). Its password is unchanged; set the new one in My account.
+- Invoice print says "Subject to <branch city> jurisdiction"; new customers default to Vellore.
+
 ## [0.2.0] — 2026-10-24 (tile & sanitary inventory)
 
 ### Shade & lot control

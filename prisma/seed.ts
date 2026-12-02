@@ -25,7 +25,7 @@ async function main() {
     await seedDemoOffice(prisma, base);
   }
   if (process.env.OWNER_PASSWORD) {
-    console.log("Seeded. Owner login: admin@kailashceramics.com (first password = OWNER_PASSWORD)");
+    console.log("Seeded. Owner login: admin@kcvlr.com (first password = OWNER_PASSWORD)");
   } else {
     console.log("Seeded. Logins (password %s):", SEED_PASSWORD);
   }

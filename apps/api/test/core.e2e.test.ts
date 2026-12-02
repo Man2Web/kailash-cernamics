@@ -18,9 +18,9 @@ describe("auth, permissions, idempotency, audit", () => {
   });
 
   it("rejects wrong password and records login history", async () => {
-    const res = await request(t.app.getHttpServer()).post("/api/auth/login").send({ email: "admin@kailashceramics.com", password: "nope" });
+    const res = await request(t.app.getHttpServer()).post("/api/auth/login").send({ email: "admin@kcvlr.com", password: "nope" });
     expect(res.status).toBe(401);
-    const ev = await t.prisma.loginEvent.findFirst({ where: { email: "admin@kailashceramics.com", success: false } });
+    const ev = await t.prisma.loginEvent.findFirst({ where: { email: "admin@kcvlr.com", success: false } });
     expect(ev).toBeTruthy();
   });
 

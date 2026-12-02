@@ -81,7 +81,7 @@ export default function PrintInvoice({ params }: { params: Promise<{ id: string 
         <HsnSummary lines={d.lines} inter={inter} />
         <PrintTotals doc={d} />
         <div className="mt-4 text-[11px] text-neutral-700">
-          Goods once sold are taken back only as per the return policy. Breakage after delivery is not covered. Subject to Coimbatore jurisdiction.
+          Goods once sold are taken back only as per the return policy. Breakage after delivery is not covered. Subject to {d.branch?.city || "Vellore"} jurisdiction.
           {d.notes && <div className="mt-1">Note: {d.notes}</div>}
         </div>
         <Signatures company={d.branch?.company?.name} />

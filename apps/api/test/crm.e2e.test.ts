@@ -30,7 +30,7 @@ describe("crm: leads, follow-ups, visits, conversion, dashboard, reports", () =>
     const lead = await sales.post("/api/leads", { name: "Kavya Interiors", phone: "9443300000", source: "ARCHITECT" });
     const conv = await sales.post(`/api/leads/${lead.body.id}/convert`);
     expect(conv.status).toBe(201);
-    expect(conv.body.number).toMatch(/^QT\/CBE\//);
+    expect(conv.body.number).toMatch(/^QT\/VLR\//);
     const q = await t.prisma.quotation.findUniqueOrThrow({ where: { id: conv.body.quotationId } });
     expect(q.status).toBe("DRAFT");
     expect(q.customerName).toBe("Kavya Interiors");
