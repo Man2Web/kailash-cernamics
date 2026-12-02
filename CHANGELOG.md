@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Catalogue — separate masters and add options
+- Catalogue menu: Product master, Add product, Size master, Add size, Series master, Add series. Each Add option opens its form straight away and returns to its master after saving. Brands & masters keeps brands, categories, finishes and colours.
+- The menu highlights only the closest match (Add product, not also Product master).
+
 ### Purchase — GRN entry
 - GRN header in receiving order: date, supplier, invoice no, LR no, truck no, container no and total qty in invoice (boxes), plus a default warehouse.
 - Item lines show S.no, product name, product code, batch (shade/caliber/grade for tiles), rack, qty in box and qty in pcs (linked by pieces per box), warehouse and damaged pcs, with a totals row and Add line (also Enter on the last field).

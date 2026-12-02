@@ -35,7 +35,7 @@ export default function ProductsPage() {
   return (
     <>
       <PageHeader
-        title="Products"
+        title="Product master"
         description="Tiles, sanitaryware, CP fittings, accessories and adhesives."
         actions={
           <Can perm="catalogue.write">

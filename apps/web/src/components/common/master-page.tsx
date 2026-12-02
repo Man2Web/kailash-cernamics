@@ -41,9 +41,21 @@ export interface MasterConfig<T extends { id: string }> {
 }
 
 /** Generic list + create/edit dialog for simple masters (brands, sizes, colours, vehicles…). */
-export function MasterPage<T extends { id: string }>({ config, toolbarExtra }: { config: MasterConfig<T>; toolbarExtra?: React.ReactNode }) {
+export function MasterPage<T extends { id: string }>({
+  config,
+  toolbarExtra,
+  startNew,
+  onNewClosed,
+}: {
+  config: MasterConfig<T>;
+  toolbarExtra?: React.ReactNode;
+  /** open the "New …" form straight away (the Catalogue menu's Add pages) */
+  startNew?: boolean;
+  /** called when that form closes, saved or not */
+  onNewClosed?: () => void;
+}) {
   const { can } = useSession();
-  const [editing, setEditing] = useState<T | "new" | null>(null);
+  const [editing, setEditing] = useState<T | "new" | null>(startNew ? "new" : null);
   const canWrite = can(config.writePerm);
   const del = useApiMutation((id: string) => api(`${config.endpoint}/${id}`, { method: "DELETE" }), [config.endpoint]);
 
@@ -82,7 +94,16 @@ export function MasterPage<T extends { id: string }>({ config, toolbarExtra }: {
             : undefined
         }
       />
-      {editing && <MasterDialog config={config} row={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <MasterDialog
+          config={config}
+          row={editing === "new" ? null : editing}
+          onClose={() => {
+            if (editing === "new") onNewClosed?.();
+            setEditing(null);
+          }}
+        />
+      )}
     </>
   );
 }
