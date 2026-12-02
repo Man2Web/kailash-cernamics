@@ -23,7 +23,7 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
             {!p.isActive && <StatusBadge status="CANCELLED" label="Inactive" />}
           </span>
         }
-        back={{ href: "/catalogue/products", label: "Products" }}
+        back={{ href: "/catalogue/products", label: "Product master" }}
       />
       <div className="space-y-4">
         <ProductForm key={String((p as unknown as { updatedAt?: string }).updatedAt ?? p.id)} product={p} />

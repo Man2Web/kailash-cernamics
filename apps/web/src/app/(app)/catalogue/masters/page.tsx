@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { brandSchema, categorySchema, colorSchema, finishSchema, seriesSchema, sizeSchema, CATEGORY_TYPES, labelOf } from "@gc/shared";
+import { brandSchema, categorySchema, colorSchema, finishSchema, CATEGORY_TYPES, labelOf } from "@gc/shared";
 import { PageHeader } from "@/components/common/page-header";
 import { MasterPage, type MasterConfig } from "@/components/common/master-page";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -38,28 +38,6 @@ const TABS: Record<string, MasterConfig<Row>> = {
     ],
     filters: [{ key: "type", label: "Type", options: CATEGORY_TYPES.map((t) => ({ value: t, label: labelOf(t) })) }, activeFilter],
   },
-  series: {
-    title: "Series", singular: "Series", endpoint: "/series", writePerm: "catalogue.write", schema: seriesSchema,
-    defaults: { name: "", brandId: null, isActive: true },
-    columns: [name, { id: "brand", header: "Brand", cell: ({ row }) => row.original.brand?.name ?? "—", meta: { exportValue: (r) => r.brand?.name } }, active],
-    fields: [
-      { name: "name", label: "Name", type: "text", required: true },
-      { name: "brandId", label: "Brand", type: "entity", endpoint: "/brands", getLabel: (b) => b.name },
-      { name: "isActive", label: "Active", type: "switch" },
-    ],
-  },
-  sizes: {
-    title: "Sizes", singular: "Size", endpoint: "/sizes", writePerm: "catalogue.write", schema: sizeSchema,
-    defaults: { name: "", lengthMm: 600, widthMm: 600, thicknessMm: 9, isActive: true },
-    columns: [name, { accessorKey: "lengthMm", header: "Length (mm)", meta: { align: "right" } }, { accessorKey: "widthMm", header: "Width (mm)", meta: { align: "right" } }, { accessorKey: "thicknessMm", header: "Thickness (mm)", meta: { align: "right" } }, active],
-    fields: [
-      { name: "name", label: "Name (e.g. 600x1200)", type: "text", required: true },
-      { name: "lengthMm", label: "Length", type: "number", integer: true, suffix: "mm", required: true },
-      { name: "widthMm", label: "Width", type: "number", integer: true, suffix: "mm", required: true },
-      { name: "thicknessMm", label: "Thickness", type: "number", suffix: "mm" },
-      { name: "isActive", label: "Active", type: "switch" },
-    ],
-  },
   finishes: {
     title: "Finishes", singular: "Finish", endpoint: "/finishes", writePerm: "catalogue.write", schema: finishSchema,
     defaults: { name: "", isActive: true },
@@ -82,7 +60,7 @@ export default function MastersPage() {
   const [tab, setTab] = useState<keyof typeof TABS>("brands");
   return (
     <>
-      <PageHeader title="Brands & masters" description="Brands, categories, series, sizes, finishes and colours used on products." />
+      <PageHeader title="Brands & masters" description="Brands, categories, finishes and colours used on products. Sizes and series have their own masters in the Catalogue menu." />
       <div className="mb-3 inline-flex flex-wrap gap-1 rounded-lg bg-fill p-1">
         {Object.entries(TABS).map(([k, c]) => (
           <button

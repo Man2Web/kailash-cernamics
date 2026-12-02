@@ -35,7 +35,7 @@ import { api, apiGet } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { CommandMenu, useCommandMenu } from "./command-menu";
 import { featureLabel } from "@gc/shared";
-import { featureOf, isActive, navGroups, navVisible } from "./nav";
+import { activeHref, featureOf, navGroups, navVisible } from "./nav";
 import { NativeSelect } from "@/components/common/form-fields";
 
 export function BrandMark({ size = 28 }: { size?: number }) {
@@ -149,13 +149,14 @@ function SideNav() {
       {navGroups.map((g) => {
         const items = g.items.filter((i) => navVisible(i, can, on, isOwner));
         if (!items.length) return null;
+        const current = activeHref(pathname, items.map((i) => i.href));
         return (
           <SidebarGroup key={g.label || "main"} className="py-1">
             {g.label && <SidebarGroupLabel className="text-[12px] font-semibold text-muted-foreground">{g.label}</SidebarGroupLabel>}
             <SidebarGroupContent>
               <SidebarMenu className="gap-px">
                 {items.map((item) => {
-                  const active = isActive(pathname, item.href);
+                  const active = item.href === current;
                   return (
                     <SidebarMenuItem key={item.href}>
                       <SidebarMenuButton

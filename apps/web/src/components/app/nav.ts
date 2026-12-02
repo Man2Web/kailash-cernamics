@@ -5,6 +5,7 @@ import {
   Building2,
   CalendarClock,
   CheckCheck,
+  CirclePlus,
   ClipboardCheck,
   ClipboardList,
   Contact,
@@ -15,6 +16,7 @@ import {
   HandCoins,
   History,
   Images,
+  Layers,
   LayoutGrid,
   ListChecks,
   type LucideIcon,
@@ -23,6 +25,7 @@ import {
   PackageCheck,
   PackageSearch,
   PackageMinus,
+  PackagePlus,
   PackageX,
   Palette,
   Phone,
@@ -30,6 +33,7 @@ import {
   Receipt,
   ReceiptIndianRupee,
   RefreshCcw,
+  Ruler,
   ScrollText,
   Search,
   Settings,
@@ -145,7 +149,12 @@ export const navGroups: NavGroup[] = [
   {
     label: "Catalogue",
     items: [
-      { href: "/catalogue/products", label: "Products", icon: LayoutGrid, perm: "catalogue.read" },
+      { href: "/catalogue/products", label: "Product master", icon: LayoutGrid, perm: "catalogue.read" },
+      { href: "/catalogue/products/new", label: "Add product", icon: PackagePlus, perm: "catalogue.write" },
+      { href: "/catalogue/sizes", label: "Size master", icon: Ruler, perm: "catalogue.read" },
+      { href: "/catalogue/sizes/new", label: "Add size", icon: CirclePlus, perm: "catalogue.write" },
+      { href: "/catalogue/series", label: "Series master", icon: Layers, perm: "catalogue.read" },
+      { href: "/catalogue/series/new", label: "Add series", icon: CirclePlus, perm: "catalogue.write" },
       { href: "/catalogue/price-lists", label: "Price lists", icon: Tags, perm: "price.read" },
       { href: "/catalogue/masters", label: "Brands & masters", icon: Package, perm: "catalogue.read" },
       { href: "/catalogue/gallery", label: "Image gallery", icon: Images, perm: "catalogue.read" },
@@ -189,4 +198,9 @@ export function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
   if (href === "/settings") return pathname === "/settings";
   return pathname === href || pathname.startsWith(href + "/");
+}
+
+/** The menu entry to highlight: the closest match, so "Add product" (/catalogue/products/new) wins over "Product master". */
+export function activeHref(pathname: string, hrefs: string[]): string | undefined {
+  return hrefs.filter((h) => isActive(pathname, h)).sort((a, b) => b.length - a.length)[0];
 }
