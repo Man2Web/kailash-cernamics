@@ -34,6 +34,7 @@
 - The demo Tiruppur branch is no longer seeded; the migration retires it where it exists (soft delete, history kept).
 - The Super Admin signs in as admin@kcvlr.com (the migration moves admin@kailashceramics.com). Its password is unchanged; set the new one in My account.
 - Invoice print says "Subject to <branch city> jurisdiction"; new customers default to Vellore.
+- Branches can be deleted (Settings → Branches → ⋯ → Delete), by the Super Admin only. Soft delete: the branch, its godowns and racks leave every list and staff lose access, while its invoices, GRNs and stock history stay. Refused while the branch holds stock (including stock in transit) and for the only active branch, which also cannot be switched off. Branch edits refresh the branch switcher straight away.
 
 ## [0.2.0] — 2026-10-24 (tile & sanitary inventory)
 

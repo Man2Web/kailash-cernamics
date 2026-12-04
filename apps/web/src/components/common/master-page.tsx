@@ -38,6 +38,10 @@ export interface MasterConfig<T extends { id: string }> {
   filters?: FilterDef[];
   /** map a row to form values for editing */
   toForm?: (row: T) => Record<string, unknown>;
+  /** the question asked before Delete; defaults to "Delete this …?" */
+  deleteConfirm?: (row: T) => string;
+  /** other cached API data a save or delete changes (e.g. the signed-in session for branches) */
+  alsoRefresh?: string[];
 }
 
 /** Generic list + create/edit dialog for simple masters (brands, sizes, colours, vehicles…). */
@@ -57,7 +61,7 @@ export function MasterPage<T extends { id: string }>({
   const { can } = useSession();
   const [editing, setEditing] = useState<T | "new" | null>(startNew ? "new" : null);
   const canWrite = can(config.writePerm);
-  const del = useApiMutation((id: string) => api(`${config.endpoint}/${id}`, { method: "DELETE" }), [config.endpoint]);
+  const del = useApiMutation((id: string) => api(`${config.endpoint}/${id}`, { method: "DELETE" }), [config.endpoint, ...(config.alsoRefresh ?? [])]);
 
   return (
     <>
@@ -86,7 +90,7 @@ export function MasterPage<T extends { id: string }>({
                   label: "Delete",
                   destructive: true,
                   onSelect: (r) => {
-                    if (!confirm(`Delete this ${config.singular.toLowerCase()}?`)) return;
+                    if (!confirm(config.deleteConfirm ? config.deleteConfirm(r) : `Delete this ${config.singular.toLowerCase()}?`)) return;
                     del.mutate(r.id, { onSuccess: () => toast.success("Deleted"), onError: (e) => toast.error(e.message) });
                   },
                 },
@@ -113,7 +117,7 @@ function MasterDialog<T extends { id: string }>({ config, row, onClose }: { conf
   const form = useForm({ resolver: zodResolver(config.schema as never) as Resolver<any>, defaultValues: initial });
   const save = useApiMutation(
     (values: Record<string, unknown>) => (row ? api(`${config.endpoint}/${row.id}`, { method: "PATCH", body: values }) : api(config.endpoint, { method: "POST", body: values })),
-    [config.endpoint],
+    [config.endpoint, ...(config.alsoRefresh ?? [])],
   );
   const submit = form.handleSubmit((values) =>
     save.mutate(values, {
