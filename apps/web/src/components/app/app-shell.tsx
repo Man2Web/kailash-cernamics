@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -185,14 +186,17 @@ function TopBar() {
   const { open } = useCommandMenu();
   return (
     <header className="material-bar sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border px-3 md:px-5 print:hidden">
-      <SidebarTrigger className="md:hidden" />
+      <SidebarTrigger className="lg:hidden" />
       <button
         type="button"
         onClick={open}
-        className="flex h-8 w-full max-w-md items-center gap-2 rounded-md bg-fill px-3 text-[13px] text-muted-foreground hover:bg-fill-strong"
+        className="flex h-8 w-full min-w-0 max-w-md items-center gap-2 rounded-md bg-fill px-3 text-[13px] text-muted-foreground hover:bg-fill-strong"
       >
-        <Search className="size-4" />
-        <span className="flex-1 text-left">Search products, customers, pages…</span>
+        <Search className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-left">
+          <span className="sm:hidden">Search…</span>
+          <span className="hidden sm:inline">Search products, customers, pages…</span>
+        </span>
         <kbd className="hidden rounded border border-border px-1.5 text-[11px] sm:inline">Ctrl K</kbd>
       </button>
       <div className="ml-auto flex items-center gap-1">
@@ -228,9 +232,38 @@ function ModuleGate({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Tablet portrait width: wide enough for tables, too narrow for tables beside the pinned menu. */
+const TABLET_PORTRAIT = "(min-width: 768px) and (max-width: 1023.98px)";
+
+/**
+ * On a tablet held upright the menu starts folded away and folds again after each page change, so lists get the
+ * full width. ☰ still opens it. Phones (slide-over menu) and wider screens (pinned menu) are unchanged.
+ */
+function FoldMenuOnTablet() {
+  const { setOpen } = useSidebar();
+  const pathname = usePathname();
+  // setOpen changes identity whenever the menu opens or closes; read the latest one without re-running the effects.
+  const setOpenRef = useRef(setOpen);
+  useEffect(() => {
+    setOpenRef.current = setOpen;
+  });
+  useEffect(() => {
+    if (window.matchMedia(TABLET_PORTRAIT).matches) setOpenRef.current(false);
+  }, [pathname]);
+  useEffect(() => {
+    const mql = window.matchMedia(TABLET_PORTRAIT);
+    // Turned upright: fold. Turned sideways (desktop width, where ☰ is hidden): pin it open again.
+    const onChange = () => setOpenRef.current(!mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return null;
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <SidebarProvider>
+      <FoldMenuOnTablet />
       <CommandMenu>
         <Sidebar collapsible="offcanvas" className="border-r border-sidebar-border print:hidden">
           <SidebarHeader className="px-4 pt-4 pb-2">
