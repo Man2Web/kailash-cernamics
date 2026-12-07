@@ -23,6 +23,12 @@ enum CategoryType {
   ADHESIVE
 }
 
+/// The unit a tile size is typed and shown in (sizes are stored in mm either way).
+enum SizeUnit {
+  FT
+  MM
+}
+
 enum UomType {
   PIECE_BOX_AREA
   UNIT
@@ -469,6 +475,8 @@ model Size {
   name        String    @unique
   lengthMm    Int
   widthMm     Int
+  /// FT: named and shown in feet ("2x4 ft"); MM: in mm ("800x1600 mm")
+  unit        SizeUnit  @default(FT)
   thicknessMm Float?
   isActive    Boolean   @default(true)
   createdAt   DateTime  @default(now())

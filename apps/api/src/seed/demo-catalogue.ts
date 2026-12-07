@@ -1,5 +1,5 @@
 import type { PrismaClient, Segment } from "@prisma/client";
-import { gstinChecksum, SQFT_PER_SQM } from "@gc/shared";
+import { gstinChecksum, sizeLabel, SQFT_PER_SQM } from "@gc/shared";
 import type { seedBase } from "./base";
 
 type Base = Awaited<ReturnType<typeof seedBase>>;
@@ -142,7 +142,8 @@ export async function seedDemoCatalogue(prisma: PrismaClient, _base: Base) {
   for (const c of CATEGORIES) cats[c.name] = (await byName<{ id: string }>(prisma.category, c.name, { type: c.type })).id;
   const sizes: Record<string, (typeof SIZES)[number] & { id: string }> = {};
   for (const s of SIZES) {
-    const row = await byName<{ id: string }>(prisma.size, s.name, { lengthMm: s.lengthMm, widthMm: s.widthMm, thicknessMm: s.thicknessMm });
+    // saved under its feet name ("2x4 ft"); the mm key only links the demo tiles below to their size
+    const row = await byName<{ id: string }>(prisma.size, sizeLabel(s.lengthMm, s.widthMm), { lengthMm: s.lengthMm, widthMm: s.widthMm, thicknessMm: s.thicknessMm });
     sizes[s.name] = { ...s, id: row.id };
   }
   const finishes: Record<string, string> = {};
@@ -201,7 +202,7 @@ export async function seedDemoCatalogue(prisma: PrismaClient, _base: Base) {
           mrpPaise: BigInt(mrpPerBox),
           allowLooseSale: loose,
           reorderLevelPcs: s.pcs * 25,
-          description: `${brand} ${ser} ${size} mm ${finish.toLowerCase()} tile`,
+          description: `${brand} ${ser} ${sizeLabel(s.lengthMm, s.widthMm)} ${finish.toLowerCase()} tile`,
         },
       }));
     await setPrice(p.id, "PER_SQFT", perSqft * 100);

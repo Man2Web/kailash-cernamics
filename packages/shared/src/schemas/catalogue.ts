@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CATEGORY_TYPES, UOM_TYPES, PRICE_BASES, SEGMENTS, TILE_APPLICATIONS } from "../enums";
 import { nonNegPaiseSchema, optionalText, requiredText } from "./common";
+import { SIZE_MAX_MM, SIZE_UNITS, sideProblem } from "../tile-size";
 
 export const brandSchema = z.object({
   name: requiredText("Name"),
@@ -23,13 +24,47 @@ export const seriesSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export const sizeSchema = z.object({
-  name: requiredText("Name", 40),
-  lengthMm: z.coerce.number().int().min(0),
-  widthMm: z.coerce.number().int().min(0),
-  thicknessMm: z.coerce.number().min(0).optional().nullable(),
-  isActive: z.boolean().default(true),
+const sizeSide = (label: string) => z.coerce.number({ error: `${label} must be a number` }).optional().nullable();
+
+const sizeFields = z.object({
+  /** Leave blank to name the size from its sides, e.g. "2x4 ft" or "800x1600 mm". */
+  name: z.string().trim().max(40).optional().nullable(),
+  /** The unit length and width are typed in, and the size is named and shown in. Stored in mm either way. */
+  unit: z.enum(SIZE_UNITS, { error: "Pick feet or mm" }).optional(),
+  /** Length and width in `unit`: feet with at most one decimal (2, 1.5, 2.6) or whole mm (600, 800). */
+  length: sizeSide("Length"),
+  width: sizeSide("Width"),
+  /** Exact mm, for callers that already have them; used when length/width aren't sent. */
+  lengthMm: z.coerce.number().int().positive().max(SIZE_MAX_MM).optional().nullable(),
+  widthMm: z.coerce.number().int().positive().max(SIZE_MAX_MM).optional().nullable(),
+  /** Thickness stays in mm (8, 9, 20). */
+  thicknessMm: z.coerce.number().min(0).max(100).optional().nullable(),
+  // no default here: an edit that leaves it out must not switch the size back on
+  isActive: z.boolean().optional(),
 });
+type SizeBody = z.infer<typeof sizeFields>;
+
+function checkSides(v: SizeBody, ctx: z.RefinementCtx, creating: boolean) {
+  const unit = v.unit ?? "FT";
+  for (const [key, label] of [["length", "Length"], ["width", "Width"]] as const) {
+    const value = v[key];
+    if (value == null) {
+      if (creating && v[`${key}Mm`] == null) ctx.addIssue({ code: "custom", path: [key], message: `${label} is required` });
+      continue;
+    }
+    const problem = sideProblem(value, unit, label);
+    if (problem) ctx.addIssue({ code: "custom", path: [key], message: problem });
+  }
+}
+
+/** New size: unit (Feet / mm, default Feet), length and width in that unit, thickness in mm. */
+export const sizeSchema = sizeFields.superRefine((v, ctx) => checkSides(v, ctx, true));
+/** Size edit: send only what changes; length or width need the unit they're typed in. */
+export const sizeUpdateSchema = sizeFields.superRefine((v, ctx) => {
+  if ((v.length != null || v.width != null) && !v.unit) ctx.addIssue({ code: "custom", path: ["unit"], message: "Pick feet or mm" });
+  checkSides(v, ctx, false);
+});
+export type SizeInput = z.input<typeof sizeSchema>;
 
 export const finishSchema = z.object({ name: requiredText("Name"), isActive: z.boolean().default(true) });
 
