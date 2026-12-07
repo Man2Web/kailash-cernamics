@@ -1,18 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ImagePlus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { GST_RATES, productSchema, SQFT_PER_SQM, TILE_APPLICATIONS, UOM_TYPES, formatINR, labelOf, ratePerBoxToPerPiece, type ProductInput } from "@gc/shared";
+import { GST_RATES, productSchema, SQFT_PER_SQM, TILE_APPLICATIONS, UOM_TYPES, formatINR, labelOf, parseSize, ratePerBoxToPerPiece, sameTile, sizeLabel, type ProductInput, type SizeUnit } from "@gc/shared";
 import { Button } from "@/components/ui/button";
 import { Section } from "@/components/common/page-header";
 import { FormGrid, MoneyField, NumberField, SelectField, SwitchField, TextField, TextareaField, MoneyInput, NativeSelect } from "@/components/common/form-fields";
 import { EntitySelect } from "@/components/common/entity-select";
 import { Input } from "@/components/ui/input";
-import { api, ApiError, uploadFile, useApi, useApiMutation } from "@/lib/api";
+import { api, apiGet, ApiError, uploadFile, useApi, useApiMutation } from "@/lib/api";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useSession } from "@/lib/session";
 import { useDraft, useFormKeys, useUnsavedGuard } from "@/hooks/use-form-keys";
 import { EntityField } from "./entity-field";
@@ -54,6 +56,8 @@ const EMPTY: ProductInput = {
   isActive: true,
 };
 
+type SizeOption = { id: string; name: string; unit: SizeUnit; lengthMm: number; widthMm: number };
+
 function toForm(p: ProductRow): ProductInput {
   const out = { ...EMPTY };
   for (const k of Object.keys(EMPTY) as (keyof ProductInput)[]) (out as Record<string, unknown>)[k] = (p as unknown as Record<string, unknown>)[k] ?? (EMPTY as Record<string, unknown>)[k];
@@ -82,6 +86,27 @@ export function ProductForm({ product }: { product?: ProductRow }) {
   }, []);
 
   const tile = values.uomType === "PIECE_BOX_AREA";
+
+  // Size box: typed in feet or mm (the toggle beside it, which starts at the chosen size's own unit)
+  const [sizeUnit, setSizeUnit] = useState<SizeUnit>("FT");
+  const chosenSize = useQuery({
+    queryKey: ["/sizes", "one", values.sizeId], // same cache entry the size box uses
+    queryFn: () => apiGet<SizeOption>(`/sizes/${values.sizeId}`),
+    enabled: !!values.sizeId,
+    staleTime: 60_000,
+  });
+  useEffect(() => {
+    if (chosenSize.data?.unit) setSizeUnit(chosenSize.data.unit);
+  }, [chosenSize.data?.unit]);
+  // "2x4" (feet) searches as "2x4 ft"; "600x1200" (mm) as "600x1200 mm", which also finds the same tile saved in feet
+  const sizeSearchText = useCallback((typed: string) => {
+    const s = parseSize(typed, sizeUnit);
+    return s ? sizeLabel(s.lengthMm, s.widthMm, s.unit) : typed;
+  }, [sizeUnit]);
+  const sizeIsMatch = useCallback((item: SizeOption, typed: string) => {
+    const s = parseSize(typed, sizeUnit);
+    return !!s && sameTile(item, s);
+  }, [sizeUnit]);
   const sqm = values.sqftPerBox ? (Number(values.sqftPerBox) / SQFT_PER_SQM).toFixed(4) : "";
 
   const save = useApiMutation(
@@ -143,18 +168,32 @@ export function ProductForm({ product }: { product?: ProductRow }) {
               }}
             />
             <EntityField control={form.control} name="seriesId" label="Series" endpoint="/series" params={values.brandId ? { brandId: values.brandId } : undefined} getLabel={(s) => s.name} buildNew={(t) => ({ name: t, brandId: values.brandId || null })} />
-            <EntityField
+            <EntityField<ProductInput, SizeOption>
               control={form.control}
               name="sizeId"
               label="Size"
               endpoint="/sizes"
               getLabel={(s) => s.name}
-              invalidMessage="Type the size as length x width in mm, e.g. 600x1200"
+              placeholder={sizeUnit === "FT" ? "e.g. 2x4" : "e.g. 600x1200"}
+              invalidMessage={sizeUnit === "FT" ? "Type the size in feet, e.g. 2x4 (for mm, pick mm)" : "Type the size in mm, e.g. 600x1200 (for feet, pick ft)"}
+              normalize={sizeSearchText}
+              isMatch={sizeIsMatch}
+              onPicked={(s) => s?.unit && setSizeUnit(s.unit)}
               buildNew={(t) => {
-                // "600x1200" or "600 x 1200 mm" → length/width in mm
-                const m = t.match(/^(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(?:mm)?$/i);
-                return m ? { name: t, lengthMm: Math.round(+m[1]), widthMm: Math.round(+m[2]) } : null;
+                // saved in the unit it was typed in: "2x4 ft" or "600x1200 mm"
+                const s = parseSize(t, sizeUnit);
+                return s ? { unit: s.unit, length: s.length, width: s.width, thicknessMm: s.thicknessMm } : null;
               }}
+              trailing={
+                <ToggleGroup type="single" variant="outline" value={sizeUnit} onValueChange={(v) => v && setSizeUnit(v as SizeUnit)} aria-label="Size typed in">
+                  <ToggleGroupItem value="FT" aria-label="Feet" className="px-2.5">
+                    ft
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="MM" aria-label="Millimetres" className="px-2.5">
+                    mm
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              }
             />
             <EntityField control={form.control} name="finishId" label="Finish" endpoint="/finishes" getLabel={(s) => s.name} buildNew={(t) => ({ name: t })} />
             <EntityField control={form.control} name="colorId" label="Colour" endpoint="/colors" getLabel={(s) => s.name} buildNew={(t) => ({ name: t })} />

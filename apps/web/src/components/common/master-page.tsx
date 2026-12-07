@@ -20,10 +20,10 @@ import { useFormKeys } from "@/hooks/use-form-keys";
 
 export type MasterField =
   | { name: string; label: string; type: "text" | "email" | "tel"; required?: boolean; placeholder?: string }
-  | { name: string; label: string; type: "number"; integer?: boolean; required?: boolean; suffix?: string }
+  | { name: string; label: string; type: "number"; integer?: boolean; required?: boolean; suffix?: string | ((values: Record<string, any>) => string) }
   | { name: string; label: string; type: "textarea" }
   | { name: string; label: string; type: "switch" }
-  | { name: string; label: string; type: "select"; options: { value: string; label: string }[]; required?: boolean }
+  | { name: string; label: string; type: "select"; options: { value: string; label: string }[]; required?: boolean; allowEmpty?: boolean }
   | { name: string; label: string; type: "entity"; endpoint: string; getLabel: (x: any) => string; required?: boolean; params?: Query };
 
 export interface MasterConfig<T extends { id: string }> {
@@ -115,6 +115,10 @@ export function MasterPage<T extends { id: string }>({
 function MasterDialog<T extends { id: string }>({ config, row, onClose }: { config: MasterConfig<T>; row: T | null; onClose: () => void }) {
   const initial = row ? (config.toForm ? config.toForm(row) : pick(row as Record<string, unknown>, config.fields.map((f) => f.name))) : config.defaults;
   const form = useForm({ resolver: zodResolver(config.schema as never) as Resolver<any>, defaultValues: initial });
+  // a suffix can follow another field (sizes: "ft" or "mm" from the unit picked)
+  const values = form.watch();
+  // the cursor starts in the first field, after any leading picker such as the size unit
+  const firstTyped = config.fields.findIndex((f) => f.type !== "select");
   const save = useApiMutation(
     (values: Record<string, unknown>) => (row ? api(`${config.endpoint}/${row.id}`, { method: "PATCH", body: values }) : api(config.endpoint, { method: "POST", body: values })),
     [config.endpoint, ...(config.alsoRefresh ?? [])],
@@ -145,13 +149,13 @@ function MasterDialog<T extends { id: string }>({ config, row, onClose }: { conf
               const common = { control: form.control, name: f.name as never, label: f.label };
               switch (f.type) {
                 case "number":
-                  return <NumberField key={f.name} {...common} integer={f.integer} required={f.required} suffix={f.suffix} />;
+                  return <NumberField key={f.name} {...common} integer={f.integer} required={f.required} suffix={typeof f.suffix === "function" ? f.suffix(values) : f.suffix} autoFocus={i === firstTyped} />;
                 case "textarea":
                   return <TextareaField key={f.name} {...common} className="md:col-span-2" />;
                 case "switch":
                   return <SwitchField key={f.name} {...common} />;
                 case "select":
-                  return <SelectField key={f.name} {...common} options={f.options} required={f.required} />;
+                  return <SelectField key={f.name} {...common} options={f.options} required={f.required} allowEmpty={f.allowEmpty} />;
                 case "entity":
                   return (
                     <Controller
@@ -166,7 +170,7 @@ function MasterDialog<T extends { id: string }>({ config, row, onClose }: { conf
                     />
                   );
                 default:
-                  return <TextField key={f.name} {...common} type={f.type} required={f.required} placeholder={f.placeholder} autoFocus={i === 0} />;
+                  return <TextField key={f.name} {...common} type={f.type} required={f.required} placeholder={f.placeholder} autoFocus={i === firstTyped} />;
               }
             })}
           </FormGrid>

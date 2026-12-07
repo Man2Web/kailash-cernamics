@@ -1,5 +1,6 @@
 export * from "./enums";
 export * from "./units";
+export * from "./tile-size";
 export * from "./inventory-calc";
 export * from "./money";
 export * from "./gst";

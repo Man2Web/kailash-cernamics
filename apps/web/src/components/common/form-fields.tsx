@@ -67,7 +67,7 @@ export function TextField<T extends FieldValues>(p: BaseProps<T> & { type?: stri
   );
 }
 
-export function NumberField<T extends FieldValues>(p: BaseProps<T> & { step?: string; min?: number; integer?: boolean; suffix?: string }) {
+export function NumberField<T extends FieldValues>(p: BaseProps<T> & { step?: string; min?: number; integer?: boolean; suffix?: string; autoFocus?: boolean }) {
   return (
     <Controller
       control={p.control}
@@ -83,6 +83,7 @@ export function NumberField<T extends FieldValues>(p: BaseProps<T> & { step?: st
               min={p.min}
               placeholder={p.placeholder}
               disabled={p.disabled}
+              autoFocus={p.autoFocus}
               aria-invalid={!!fieldState.error}
               className={cn("tabular", p.suffix && "pr-14")}
               value={field.value ?? ""}

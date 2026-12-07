@@ -1,6 +1,6 @@
 "use client";
 
-import { seriesSchema, sizeSchema } from "@gc/shared";
+import { formatFeet, seriesSchema, sideIn, SIZE_UNIT_LABELS, SIZE_UNIT_SUFFIX, SIZE_UNITS, sizeSchema, type SizeUnit } from "@gc/shared";
 import type { MasterConfig } from "@/components/common/master-page";
 import { StatusBadge } from "@/components/common/status-badge";
 
@@ -25,16 +25,33 @@ export const seriesConfig: MasterConfig<MasterRow> = {
   ],
 };
 
-/** Size master (Catalogue → Size master / Add size). */
+/** One side of a size row in the size's own unit: "2 ft", "2.6 ft" or "800 mm". */
+const sideOf = (mm: number, unit: SizeUnit = "FT") => `${unit === "FT" ? formatFeet(sideIn(mm, "FT")) : mm} ${SIZE_UNIT_SUFFIX[unit]}`;
+const unitOptions = SIZE_UNITS.map((u) => ({ value: u, label: SIZE_UNIT_LABELS[u] }));
+
+/**
+ * Size master (Catalogue → Size master / Add size). Each size is typed and shown in feet or mm (the unit picked);
+ * it's stored in mm either way. Thickness is always mm.
+ */
 export const sizesConfig: MasterConfig<MasterRow> = {
   title: "Sizes", singular: "Size", endpoint: "/sizes", writePerm: "catalogue.write", schema: sizeSchema,
-  defaults: { name: "", lengthMm: 600, widthMm: 600, thicknessMm: 9, isActive: true },
-  columns: [name, { accessorKey: "lengthMm", header: "Length (mm)", meta: { align: "right" } }, { accessorKey: "widthMm", header: "Width (mm)", meta: { align: "right" } }, { accessorKey: "thicknessMm", header: "Thickness (mm)", meta: { align: "right" } }, active],
+  defaults: { unit: "FT", length: 2, width: 2, thicknessMm: 9, name: "", isActive: true },
+  columns: [
+    name,
+    { id: "length", header: "Length", cell: ({ row }) => sideOf(row.original.lengthMm, row.original.unit), meta: { align: "right", exportValue: (r) => sideIn(r.lengthMm, r.unit) } },
+    { id: "width", header: "Width", cell: ({ row }) => sideOf(row.original.widthMm, row.original.unit), meta: { align: "right", exportValue: (r) => sideIn(r.widthMm, r.unit) } },
+    { id: "unit", header: "Unit", cell: ({ row }) => SIZE_UNIT_LABELS[row.original.unit as SizeUnit] ?? "Feet", meta: { exportValue: (r) => SIZE_UNIT_LABELS[r.unit as SizeUnit] } },
+    { accessorKey: "thicknessMm", header: "Thickness (mm)", meta: { align: "right" } },
+    active,
+  ],
+  filters: [{ key: "unit", label: "Unit", options: unitOptions }, activeFilter],
   fields: [
-    { name: "name", label: "Name (e.g. 600x1200)", type: "text", required: true },
-    { name: "lengthMm", label: "Length", type: "number", integer: true, suffix: "mm", required: true },
-    { name: "widthMm", label: "Width", type: "number", integer: true, suffix: "mm", required: true },
+    { name: "unit", label: "Measured in", type: "select", options: unitOptions, required: true, allowEmpty: false },
+    { name: "length", label: "Length", type: "number", suffix: (v) => SIZE_UNIT_SUFFIX[(v.unit as SizeUnit) ?? "FT"], required: true },
+    { name: "width", label: "Width", type: "number", suffix: (v) => SIZE_UNIT_SUFFIX[(v.unit as SizeUnit) ?? "FT"], required: true },
     { name: "thicknessMm", label: "Thickness", type: "number", suffix: "mm" },
+    { name: "name", label: "Name (leave blank to name it from the size)", type: "text" },
     { name: "isActive", label: "Active", type: "switch" },
   ],
+  toForm: (r) => ({ unit: r.unit ?? "FT", length: sideIn(r.lengthMm, r.unit ?? "FT"), width: sideIn(r.widthMm, r.unit ?? "FT"), thicknessMm: r.thicknessMm, name: r.name, isActive: r.isActive }),
 };

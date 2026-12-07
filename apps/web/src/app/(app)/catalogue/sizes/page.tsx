@@ -7,7 +7,7 @@ import { sizesConfig } from "@/components/catalogue/master-configs";
 export default function SizeMasterPage() {
   return (
     <>
-      <PageHeader title="Size master" description="Tile sizes used on products: name and length, width and thickness in mm." />
+      <PageHeader title="Size master" description="Tile sizes used on products, in feet (e.g. 2x4 ft) or mm (e.g. 800x1600 mm). Thickness is in mm." />
       <MasterPage config={sizesConfig} />
     </>
   );

@@ -4,6 +4,9 @@ import {
   CATEGORY_TYPES,
   catalogueImportSchema,
   labelOf,
+  parseSize,
+  sizeLabel,
+  type SizeUnit,
   PARTY_TYPES,
   partiesPartySchema,
   productSchema,
@@ -71,18 +74,32 @@ export class ImportController {
     const finishId = await findOrCreate("finish", s(r.finish));
     const colorId = await findOrCreate("color", s(r.color));
     let sizeId: string | null = null;
-    const sizeName = s(r.size_mm).toLowerCase().replace(/\s/g, "");
-    if (sizeName) {
-      const m = /^(\d+)x(\d+)(?:x([\d.]+))?$/.exec(sizeName);
-      if (!m) errors.push(`size_mm "${s(r.size_mm)}" should look like 600x1200`);
+    // "size" in feet (2x4) or mm (600x1200); older files call the column size_mm. size_unit (ft / mm) says which
+    // when the numbers alone don't; a size already saved in either unit is used as it is.
+    const sizeText = s(r.size) || s(r.size_mm);
+    const unitText = s(r.size_unit).toLowerCase();
+    const sizeUnit: SizeUnit | undefined = !unitText ? undefined : /^(ft|feet|foot)$/.test(unitText) ? "FT" : unitText === "mm" ? "MM" : undefined;
+    if (unitText && !sizeUnit) errors.push(`size_unit "${s(r.size_unit)}" should be ft or mm`);
+    if (sizeText) {
+      const parsed = parseSize(sizeText, sizeUnit);
+      if (!parsed) errors.push(`size "${sizeText}" should look like 2x4 (feet) or 600x1200 (mm)`);
       else {
-        const name = `${m[1]}x${m[2]}`;
-        const found = await db.size.findFirst({ where: { name, deletedAt: null } });
+        const found = await db.size.findFirst({
+          where: {
+            deletedAt: null,
+            OR: [
+              { lengthMm: parsed.lengthMm, widthMm: parsed.widthMm },
+              { lengthMm: parsed.widthMm, widthMm: parsed.lengthMm },
+            ],
+          },
+          orderBy: { createdAt: "asc" },
+        });
         if (found) sizeId = found.id;
         else {
+          const name = sizeLabel(parsed.lengthMm, parsed.widthMm, parsed.unit);
           notes.push(`New size "${name}"`);
           sizeId = create
-            ? (await db.size.create({ data: { name, lengthMm: Number(m[1]), widthMm: Number(m[2]), thicknessMm: m[3] ? Number(m[3]) : null, ...stampCreate() } })).id
+            ? (await db.size.create({ data: { name, unit: parsed.unit, lengthMm: parsed.lengthMm, widthMm: parsed.widthMm, thicknessMm: parsed.thicknessMm, ...stampCreate() } })).id
             : "new:size";
         }
       }

@@ -23,6 +23,12 @@ export interface CrudConfig {
   filterFields?: string[];
   include?: Record<string, unknown>;
   orderBy?: Record<string, unknown>;
+  /** Turns a validated body into the row data to save (e.g. sizes typed in feet, stored in mm). `before` is null on create. */
+  toData?: (body: any, before: any | null) => Record<string, unknown>;
+  /** List search for ?q= (defaults to "contains" on searchFields), e.g. sizes also match by their mm. */
+  search?: (q: string) => Record<string, unknown>;
+  /** Runs inside the save transaction before the row is written; throw (e.g. ConflictException) to stop the save. */
+  beforeSave?: (tx: any, data: Record<string, unknown>, before: any | null) => Promise<void>;
 }
 
 /**
@@ -48,7 +54,7 @@ export function crudController(cfg: CrudConfig): Type<unknown> {
     @Perm(cfg.read)
     list(@Query(new ZodPipe(listSchema)) q: any) {
       return paginate(this.delegate, q, {
-        where: { deletedAt: null, ...searchWhere(q.q, cfg.searchFields), ...pickFilters(q, cfg.filterFields ?? []) },
+        where: { deletedAt: null, ...(q.q && cfg.search ? cfg.search(q.q) : searchWhere(q.q, cfg.searchFields)), ...pickFilters(q, cfg.filterFields ?? []) },
         include: cfg.include,
         orderBy: cfg.orderBy ?? { name: "asc" },
       });
@@ -66,7 +72,9 @@ export function crudController(cfg: CrudConfig): Type<unknown> {
     @Perm(cfg.write)
     async create(@Body(new ZodPipe(cfg.createSchema)) body: any) {
       return this.prisma.tx(async (tx: any) => {
-        const row = await tx[cfg.model].create({ data: { ...body, ...stampCreate() }, include: cfg.include });
+        const data = cfg.toData ? cfg.toData(body, null) : body;
+        await cfg.beforeSave?.(tx, data, null);
+        const row = await tx[cfg.model].create({ data: { ...data, ...stampCreate() }, include: cfg.include });
         await this.audit.log({ entity: cfg.entity, entityId: row.id, action: "create", after: row }, tx);
         return row;
       });
@@ -78,7 +86,9 @@ export function crudController(cfg: CrudConfig): Type<unknown> {
       return this.prisma.tx(async (tx: any) => {
         const before = await tx[cfg.model].findFirst({ where: { id, deletedAt: null } });
         if (!before) throw new NotFoundException();
-        const row = await tx[cfg.model].update({ where: { id }, data: { ...body, ...stampUpdate() }, include: cfg.include });
+        const data = cfg.toData ? cfg.toData(body, before) : body;
+        await cfg.beforeSave?.(tx, data, before);
+        const row = await tx[cfg.model].update({ where: { id }, data: { ...data, ...stampUpdate() }, include: cfg.include });
         await this.audit.log({ entity: cfg.entity, entityId: id, action: "update", before, after: row }, tx);
         return row;
       });

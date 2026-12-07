@@ -20,6 +20,10 @@ export interface EntitySelectProps<T extends { id: string }> {
   /** Typed text that doesn't exist yet is saved as a new record built from this body (masters only). */
   buildNew?: (typed: string) => Record<string, unknown> | null;
   invalidMessage?: string;
+  /** Rewrites typed text before searching and matching (see EntityInput). */
+  normalize?: (typed: string) => string;
+  /** Counts a result as what was typed even when its label differs (see EntityInput). */
+  isMatch?: (item: T, typed: string) => boolean;
 }
 
 /** Picker for products, parties, godowns… — a text box with suggestions backed by the list endpoint (server search). */

@@ -119,7 +119,8 @@ describe("masters: products, prices, parties, roles", () => {
     const ok = await owner.post("/api/import/products/commit", { rows: [rows[0]] });
     expect(ok.body.committed).toBe(true);
     const p = await t.prisma.product.findUnique({ where: { sku: "TL-SM-3060-WD" }, include: { size: true } });
-    expect(p?.size?.name).toBe("300x600");
+    // older files still send size_mm: a size typed in mm is saved and named in mm
+    expect(p?.size).toMatchObject({ name: "300x600 mm", unit: "MM", lengthMm: 300, widthMm: 600 });
     expect(Number(p?.mrpPaise)).toBe(115000);
   });
 
