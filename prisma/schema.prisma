@@ -302,7 +302,8 @@ model Rack {
 
 model User {
   id                 String            @id @default(uuid())
-  email              String            @unique
+  /// Optional: staff can sign in with their mobile number (phone) instead. A login has at least one of the two.
+  email              String?           @unique
   name               String
   phone              String?
   passwordHash       String

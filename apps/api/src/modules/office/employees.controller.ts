@@ -11,10 +11,12 @@ import { paginate, searchWhere } from "../../common/pagination";
 import { hashPassword } from "../../auth/auth.service";
 import { ATTENDANCE_DISPLAY_ROLE } from "./attendance.controller";
 import { assertSuperAdmin } from "../../common/super-admin";
+import { assertMobileFree } from "../../common/login-mobile";
+import { invalidateUserCache } from "../../common/guards";
 
 const include = {
   branch: { select: { id: true, code: true, name: true } },
-  user: { select: { id: true, email: true, isActive: true, role: { select: { id: true, code: true, name: true } } } },
+  user: { select: { id: true, email: true, phone: true, isActive: true, role: { select: { id: true, code: true, name: true } } } },
 } as const;
 
 @Controller("employees")
@@ -88,11 +90,13 @@ export class EmployeesController {
     const passwordHash = await hashPassword(body.password);
     const { password: _p, roleId, branchIds, access, ...emp } = body;
     return this.prisma.tx(async (tx) => {
+      // Staff sign in (and check in) with their mobile number; the email is optional.
+      await assertMobileFree(tx, body.phone);
       const user = await tx.user.create({
         data: {
-          email: body.email,
+          email: body.email || null,
           name: body.name,
-          phone: body.phone ?? null,
+          phone: body.phone,
           roleId,
           passwordHash,
           defaultBranchId: body.branchId ?? branchIds[0] ?? null,
@@ -124,7 +128,14 @@ export class EmployeesController {
     return this.prisma.tx(async (tx) => {
       const e = await tx.employee.update({ where: { id }, data: { ...body, ...stampUpdate() }, include });
       await this.audit.log({ entity: "employee", entityId: id, action: "update", before, after: e }, tx);
-      return e;
+      // The mobile number is also their sign-in name: keep the linked login in step.
+      if (body.phone === undefined || !e.userId || (body.phone ?? null) === (e.user?.phone ?? null)) return e;
+      if (!body.phone && !e.user?.email) throw new BadRequestException("This employee signs in with their mobile number, so it cannot be removed. Give the login an email first.");
+      await assertMobileFree(tx, body.phone, e.userId);
+      const login = await tx.user.update({ where: { id: e.userId }, data: { phone: body.phone || null, ...stampUpdate() } });
+      await this.audit.log({ entity: "user", entityId: login.id, action: "update", before: { phone: e.user?.phone ?? null }, after: { phone: login.phone } }, tx);
+      invalidateUserCache(login.id);
+      return tx.employee.findUniqueOrThrow({ where: { id }, include });
     });
   }
 

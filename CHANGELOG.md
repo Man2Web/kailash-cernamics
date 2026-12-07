@@ -36,6 +36,14 @@
 - Invoice print says "Subject to <branch city> jurisdiction"; new customers default to Vellore.
 - Branches can be deleted (Settings → Branches → ⋯ → Delete), by the Super Admin only. Soft delete: the branch, its godowns and racks leave every list and staff lose access, while its invoices, GRNs and stock history stay. Refused while the branch holds stock (including stock in transit) and for the only active branch, which also cannot be switched off. Branch edits refresh the branch switcher straight away.
 
+### Office — staff sign in with their mobile number
+- Staff logins use the mobile number as the login name; email is optional (the database column is now nullable). The sign-in page asks for "Mobile number or email". Any format works (98765 43210, +91 98765 43210).
+- Each mobile number signs in to one login only: adding or changing a mobile that another login already uses is refused with that login's name.
+- New employee with a login: mobile number and password required, email optional. Changing an employee's mobile moves their sign-in to the new number (recorded in the audit log); removing the only way to sign in is refused.
+- Attendance scan page: staff not signed in on that phone enter their mobile number and password (the same as the app), and Enter checks in. A wrong password stays on the page with a message and is recorded in login history. The employee ID alone no longer checks anyone in. Staff already signed in on the phone check in with one tap.
+- With a single active branch (Vellore), the Branch picker on the employee form and "Branch access" on the user form are hidden; new employees and users get Vellore automatically.
+- Users list shows Mobile and Email columns; My account and the sidebar show the mobile number.
+
 ## [0.2.0] — 2026-10-24 (tile & sanitary inventory)
 
 ### Shade & lot control

@@ -112,11 +112,16 @@ function QrScreen() {
   );
 }
 
-/** What an employee sees after scanning the QR: confirm who they are, then check in or out. */
+/**
+ * What an employee sees after scanning the QR. Signed in already (their own phone, logged in to the app): one tap to
+ * check in or out. Otherwise they prove who they are with their own login: mobile number and password.
+ */
 function CheckInPage({ token }: { token: string }) {
   const [valid, setValid] = useState<boolean | null>(null);
   const [validMsg, setValidMsg] = useState("");
+  const [mine, setMine] = useState<Mine | null>(null);
   const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -132,22 +137,26 @@ function CheckInPage({ token }: { token: string }) {
       });
   }, [token]);
 
-  // Signed-in employees get their own ID filled in; anyone else types their mobile number.
   // A plain fetch on purpose: the shared client sends signed-out visitors to the login page on a 401, and this
   // page must stay open for them.
   useEffect(() => {
     fetch("/api/attendance/me", { credentials: "include" })
       .then((r) => (r.ok ? (r.json() as Promise<Mine>) : null))
-      .then((m) => m && setIdentifier((cur) => cur || m.employee.employeeNo))
+      .then((m) => m && setMine(m))
       .catch(() => undefined);
   }, []);
+
+  const ready = mine ? true : identifier.trim().length >= 10 && password.length > 0;
 
   const run = async (kind: "check-in" | "check-out") => {
     setBusy(true);
     setResult(null);
     try {
-      const r = await api<{ message: string; employeeName?: string }>(`/attendance/public/${kind}`, { method: "POST", body: { token, identifier } });
-      setResult({ ok: true, message: r.message, name: r.employeeName });
+      const r = mine
+        ? await api<{ message: string; employeeName?: string }>(`/attendance/${kind}`, { method: "POST", body: { token } })
+        : await api<{ message: string; employeeName?: string }>(`/attendance/public/${kind}`, { method: "POST", body: { token, identifier, password } });
+      setResult({ ok: true, message: r.message, name: r.employeeName ?? mine?.employee.name });
+      setPassword("");
     } catch (e) {
       const msg = e instanceof ApiError ? e.message : "Something went wrong. Please try again.";
       setResult({ ok: false, message: msg });
@@ -160,9 +169,11 @@ function CheckInPage({ token }: { token: string }) {
     }
   };
 
+  const field = "h-11 w-full rounded-lg border border-input bg-transparent px-3 text-[15px]";
+
   return (
     <Card>
-      <Header subtitle="Enter your mobile number, then tap check in or check out." />
+      <Header subtitle={mine ? "Tap check in or check out." : "Sign in with your mobile number and password, then tap check in or check out."} />
       {valid === false ? (
         <div className="py-8">
           <XCircle className="mx-auto size-10 text-ios-red" />
@@ -170,28 +181,48 @@ function CheckInPage({ token }: { token: string }) {
           <p className="mt-1 text-[13px] text-muted-foreground">Scan the code on the office attendance screen again.</p>
         </div>
       ) : (
-        <div className="mt-5 space-y-3 text-left">
-          <label className="block text-[13px] font-medium" htmlFor="identifier">
-            Mobile number or employee ID
-          </label>
-          <input
-            id="identifier"
-            inputMode="tel"
-            autoComplete="tel"
-            value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
-            placeholder="e.g. 9876543210 or +91 9876543210"
-            className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-[15px]"
-          />
+        <form
+          className="mt-5 space-y-3 text-left"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ready && !busy && valid !== null) void run("check-in");
+          }}
+        >
+          {mine ? (
+            <p className="rounded-lg bg-muted px-3 py-2.5 text-[14px]">
+              Checking in as <span className="font-semibold">{mine.employee.name}</span> <span className="text-muted-foreground">({mine.employee.employeeNo})</span>
+            </p>
+          ) : (
+            <>
+              <label className="block text-[13px] font-medium" htmlFor="identifier">
+                Mobile number
+              </label>
+              <input
+                id="identifier"
+                inputMode="tel"
+                autoComplete="username"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="e.g. 9876543210"
+                className={field}
+              />
+              <label className="block pt-1 text-[13px] font-medium" htmlFor="password">
+                Password
+              </label>
+              <input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={field} />
+            </>
+          )}
           <div className="grid grid-cols-2 gap-3 pt-1">
-            <Button size="lg" disabled={busy || valid === null || identifier.trim().length < 3} onClick={() => run("check-in")}>
+            {/* The submit button: Enter in the password box checks in (a form with two fields and no submit button ignores Enter). */}
+            <Button type="submit" size="lg" disabled={busy || valid === null || !ready}>
               <LogIn className="size-5" /> Check in
             </Button>
-            <Button size="lg" variant="secondary" disabled={busy || valid === null || identifier.trim().length < 3} onClick={() => run("check-out")}>
+            <Button type="button" size="lg" variant="secondary" disabled={busy || valid === null || !ready} onClick={() => run("check-out")}>
               <LogOut className="size-5" /> Check out
             </Button>
           </div>
-        </div>
+          {!mine && <p className="text-center text-[12px] text-muted-foreground">Use the same mobile number and password you sign in to the app with. Forgot it? Ask the office.</p>}
+        </form>
       )}
       {result && (
         <div className={`mt-5 flex items-start gap-3 rounded-xl p-4 text-left ${result.ok ? "bg-ios-green/12" : "bg-ios-red/10"}`}>

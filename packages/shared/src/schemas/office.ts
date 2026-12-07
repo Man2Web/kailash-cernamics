@@ -1,6 +1,6 @@
 // Zod schemas for the Office module: employees and attendance.
 import { z } from "zod";
-import { requiredText } from "./common";
+import { loginMobileSchema, requiredText } from "./common";
 
 export const EMPLOYEE_STATUSES = ["ACTIVE", "INACTIVE", "SUSPENDED", "TERMINATED"] as const;
 export const ATTENDANCE_STATUSES = ["PRESENT", "LATE", "HALF_DAY", "ABSENT", "LEAVE"] as const;
@@ -26,9 +26,9 @@ const employeeBase = z.object({
 export const employeeCreateSchema = employeeBase.extend({ status: z.enum(EMPLOYEE_STATUSES).default("ACTIVE") });
 export const employeeUpdateSchema = employeeBase.partial();
 
-/** Create a login (role + password) together with the employee. */
+/** Create a login (role + password) together with the employee. Staff sign in with their mobile number; email is optional. */
 export const employeeWithLoginSchema = employeeCreateSchema.omit({ userId: true }).extend({
-  email: z.string().trim().toLowerCase().email("Enter a valid email"),
+  phone: loginMobileSchema,
   roleId: z.string().min(1, "Role is required"),
   password: z.string().min(8, "At least 8 characters"),
   branchIds: z.array(z.string()).default([]),
@@ -56,10 +56,11 @@ export const attendanceMonthQuery = z.object({
   month: z.coerce.number().int().min(1).max(12),
 });
 
-/** Scan page without a login: the QR token plus the employee ID, email or mobile number. */
+/** Scan page without being signed in: the QR token plus the employee's own login (mobile number and password). */
 export const attendancePublicSchema = z.object({
   token: z.string().trim().min(10, "Scan the QR code on the attendance screen").max(200),
-  identifier: z.string().trim().min(3, "Enter your mobile number").max(120),
+  identifier: z.string().trim().toLowerCase().min(3, "Enter your mobile number").max(120),
+  password: z.string().min(1, "Enter your password").max(200),
 });
 
 export const attendanceTodayQuery = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").optional() });

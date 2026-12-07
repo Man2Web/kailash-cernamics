@@ -1,10 +1,12 @@
-import { Body, Controller, ForbiddenException, Get, Post, Query } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, Post, Query, Req } from "@nestjs/common";
+import type { Request } from "express";
 import { Throttle } from "@nestjs/throttler";
 import { attendanceCheckSchema, attendanceCorrectionSchema, attendanceMonthQuery, attendancePublicSchema, attendanceTodayQuery, attendanceVerifySchema } from "@gc/shared";
 import { z } from "zod";
 import { CurrentUser, Perm, Public } from "../../common/decorators";
 import type { AuthUser } from "../../common/context";
 import { ZodPipe } from "../../common/zod.pipe";
+import { requestMeta } from "../../common/request-meta";
 import { AttendanceService, istDate } from "./attendance.service";
 import { issueAttendanceToken, verifyAttendanceToken } from "./attendance-token";
 
@@ -39,8 +41,8 @@ export class AttendanceController {
   }
 
   /**
-   * Scan page for someone who is not signed in: the rotating QR token proves they are at the office and their employee ID
-   * or mobile number names them. Rate limited per address because these routes need no login.
+   * Scan page for someone who is not signed in: the rotating QR token proves they are at the office and their own
+   * mobile number and password prove who they are. Rate limited per address because these routes need no login.
    */
   /** Is the scanned QR code still valid? Lets the scan page warn straight away instead of after the employee types. */
   @Public()
@@ -53,22 +55,22 @@ export class AttendanceController {
   @Public()
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post("public/status")
-  publicStatus(@Body(new ZodPipe(attendancePublicSchema)) body: z.infer<typeof attendancePublicSchema>) {
-    return this.svc.publicStatus(body.identifier, body.token);
+  publicStatus(@Body(new ZodPipe(attendancePublicSchema)) body: z.infer<typeof attendancePublicSchema>, @Req() req: Request) {
+    return this.svc.publicStatus(body, requestMeta(req));
   }
 
   @Public()
   @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post("public/check-in")
-  publicCheckIn(@Body(new ZodPipe(attendancePublicSchema)) body: z.infer<typeof attendancePublicSchema>) {
-    return this.svc.publicCheckIn(body.identifier, body.token);
+  publicCheckIn(@Body(new ZodPipe(attendancePublicSchema)) body: z.infer<typeof attendancePublicSchema>, @Req() req: Request) {
+    return this.svc.publicCheckIn(body, requestMeta(req));
   }
 
   @Public()
   @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post("public/check-out")
-  publicCheckOut(@Body(new ZodPipe(attendancePublicSchema)) body: z.infer<typeof attendancePublicSchema>) {
-    return this.svc.publicCheckOut(body.identifier, body.token);
+  publicCheckOut(@Body(new ZodPipe(attendancePublicSchema)) body: z.infer<typeof attendancePublicSchema>, @Req() req: Request) {
+    return this.svc.publicCheckOut(body, requestMeta(req));
   }
 
   @Get("today")

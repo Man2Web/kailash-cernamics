@@ -21,7 +21,7 @@ import { Controller } from "react-hook-form";
 
 interface UserRow {
   id: string;
-  email: string;
+  email: string | null;
   name: string;
   phone: string | null;
   isActive: boolean;
@@ -37,12 +37,14 @@ type FormValues = z.infer<typeof usersCreateSchema>;
 
 function UserDialog({ user, onClose }: { user: UserRow | null; onClose: () => void }) {
   const roles = useApi<{ items: { id: string; name: string }[] }>("/roles", { pageSize: 100 });
-  const branches = useApi<{ items: { id: string; code: string; name: string }[] }>("/branches", { pageSize: 100 });
+  const branches = useApi<{ items: { id: string; code: string; name: string }[] }>("/branches", { pageSize: 100, isActive: "true" });
+  // One branch (Vellore): nothing to choose, every login gets it.
+  const onlyBranch = branches.data?.items.length === 1 ? branches.data.items[0] : null;
   const schema = user ? usersUpdateSchema : usersCreateSchema;
   const form = useForm<FormValues>({
     resolver: zodResolver(schema as typeof usersCreateSchema) as Resolver<FormValues>,
     defaultValues: user
-      ? { email: user.email, name: user.name, phone: user.phone ?? "", roleId: user.roleId, branchIds: user.branches.map((b) => b.branchId), defaultBranchId: user.defaultBranchId, isActive: user.isActive }
+      ? { email: user.email ?? "", name: user.name, phone: user.phone ?? "", roleId: user.roleId, branchIds: user.branches.map((b) => b.branchId), defaultBranchId: user.defaultBranchId, isActive: user.isActive }
       : { email: "", name: "", phone: "", roleId: "", branchIds: [], defaultBranchId: null, isActive: true, password: "" },
   });
   const save = useApiMutation(
@@ -50,7 +52,7 @@ function UserDialog({ user, onClose }: { user: UserRow | null; onClose: () => vo
     ["/users"],
   );
   const submit = form.handleSubmit((v) =>
-    save.mutate(v, {
+    save.mutate(!user && onlyBranch && !v.branchIds?.length ? { ...v, branchIds: [onlyBranch.id], defaultBranchId: onlyBranch.id } : v, {
       onSuccess: () => {
         toast.success("User saved");
         onClose();
@@ -74,12 +76,13 @@ function UserDialog({ user, onClose }: { user: UserRow | null; onClose: () => vo
         <form ref={ref} onSubmit={submit} className="space-y-4">
           <FormGrid>
             <TextField control={form.control} name="name" label="Name" required autoFocus />
-            <TextField control={form.control} name="email" label="Email" type="email" required />
-            <TextField control={form.control} name="phone" label="Phone" type="tel" />
+            <TextField control={form.control} name="phone" label="Mobile number" type="tel" hint="Signs in with this mobile number" />
+            <TextField control={form.control} name="email" label="Email" type="email" hint="Optional when a mobile number is given" />
             <SelectField control={form.control} name="roleId" label="Role" required options={(roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))} />
             {!user && <TextField control={form.control} name="password" label="Password" type="password" required hint="At least 8 characters" />}
             <SwitchField control={form.control} name="isActive" label="Active" className="self-end" />
           </FormGrid>
+          {!onlyBranch && (
           <Controller
             control={form.control}
             name="branchIds"
@@ -99,6 +102,7 @@ function UserDialog({ user, onClose }: { user: UserRow | null; onClose: () => vo
               </FieldShell>
             )}
           />
+          )}
           {user && (
             <div className="rounded-lg bg-fill p-3">
               <div className="mb-2 text-[13px] font-medium">Reset password</div>
@@ -162,7 +166,8 @@ export default function UsersPage() {
         ]}
         columns={[
           { accessorKey: "name", header: "Name", meta: { sortKey: "name" }, cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
-          { accessorKey: "email", header: "Email" },
+          { accessorKey: "phone", header: "Mobile", cell: ({ row }) => row.original.phone ?? "—" },
+          { accessorKey: "email", header: "Email", cell: ({ row }) => row.original.email ?? "—" },
           { id: "role", header: "Role", cell: ({ row }) => row.original.role.name, meta: { exportValue: (r) => r.role.name } },
           { id: "branches", header: "Branches", cell: ({ row }) => row.original.branches.map((b) => b.branch.code).join(", ") || "—", meta: { exportValue: (r) => r.branches.map((b) => b.branch.code).join(", ") } },
           { accessorKey: "totpEnabled", header: "2FA", cell: ({ row }) => (row.original.totpEnabled ? "On" : "Off") },

@@ -40,7 +40,7 @@ export default function EmployeesPage() {
           { id: "role", header: "Job", cell: ({ row }) => row.original.jobTitle || row.original.department || "—", meta: { exportValue: (r) => r.jobTitle || r.department || "" } },
           { accessorKey: "phone", header: "Mobile", cell: ({ row }) => row.original.phone || "—" },
           { id: "branch", header: "Branch", cell: ({ row }) => row.original.branch?.code ?? "All", meta: { exportValue: (r) => r.branch?.code ?? "" } },
-          { id: "login", header: "Login", cell: ({ row }) => row.original.user?.email ?? "No login", meta: { exportValue: (r) => r.user?.email ?? "" } },
+          { id: "login", header: "Login", cell: ({ row }) => (row.original.user ? row.original.user.phone || row.original.user.email : "No login"), meta: { exportValue: (r) => (r.user ? r.user.phone || r.user.email || "" : "") } },
           { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
         ]}
       />

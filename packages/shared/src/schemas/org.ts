@@ -2,7 +2,7 @@
 // vehicles, users, roles).
 import { z } from "zod";
 import { validateGstin } from "../gstin";
-import { optionalText, requiredText, stateCodeSchema } from "./common";
+import { loginMobileSchema, optionalText, requiredText, stateCodeSchema } from "./common";
 
 const optionalGstin = z
   .string()
@@ -70,10 +70,14 @@ export const orgVehicleSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export const usersCreateSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email"),
+const optionalLoginEmail = z.string().trim().toLowerCase().email("Enter a valid email").optional().nullable().or(z.literal("").transform(() => null));
+const optionalLoginMobile = loginMobileSchema.optional().nullable().or(z.literal("").transform(() => null));
+
+const usersBase = z.object({
+  /** Sign-in name: an email, a mobile number, or both. Staff usually have only a mobile number. */
+  email: optionalLoginEmail,
   name: requiredText("Name"),
-  phone: z.string().trim().max(20).optional().nullable(),
+  phone: optionalLoginMobile,
   roleId: z.string().min(1, "Role is required"),
   branchIds: z.array(z.string()).default([]),
   defaultBranchId: z.string().optional().nullable(),
@@ -81,9 +85,11 @@ export const usersCreateSchema = z.object({
   password: z.string().min(8, "At least 8 characters"),
 });
 
+export const usersCreateSchema = usersBase.refine((v) => !!(v.email || v.phone), { path: ["phone"], message: "Enter a mobile number or an email to sign in with" });
+
 // Fields with create-time defaults are redefined without them: a partial update must change only what it sends.
 // (With the defaults, renaming a user would re-activate them and wipe their branch access.)
-export const usersUpdateSchema = usersCreateSchema
+export const usersUpdateSchema = usersBase
   .omit({ password: true })
   .extend({ branchIds: z.array(z.string()).optional(), isActive: z.boolean().optional() })
   .partial();

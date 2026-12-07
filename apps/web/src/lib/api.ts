@@ -69,6 +69,12 @@ export interface ApiOptions {
   formData?: FormData;
 }
 
+/**
+ * Calls that check a mobile number/email and password themselves. Their 401 means "wrong login", not "session expired":
+ * no token refresh and no jump to the login page (the attendance scan page must stay open to show the error).
+ */
+const CREDENTIAL_PATHS = ["/auth/login", "/auth/refresh", "/attendance/public/"];
+
 /** Fetch wrapper: JSON, branch header, Idempotency-Key on writes, silent token refresh on 401. */
 export async function api<T = unknown>(path: string, opts: ApiOptions = {}, retried = false): Promise<T> {
   const method = opts.method ?? (opts.body || opts.formData ? "POST" : "GET");
@@ -83,7 +89,7 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}, retr
     credentials: "include",
     body: opts.formData ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
   });
-  if (res.status === 401 && !retried && !path.startsWith("/auth/login") && !path.startsWith("/auth/refresh")) {
+  if (res.status === 401 && !retried && !CREDENTIAL_PATHS.some((p) => path.startsWith(p))) {
     if (await refreshSession()) return api<T>(path, { ...opts, idempotencyKey: headers["Idempotency-Key"] }, true);
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
       window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;

@@ -10,6 +10,7 @@ import { ZodPipe } from "../common/zod.pipe";
 import { ACCESS_COOKIE, REFRESH_COOKIE } from "../common/guards";
 import { paginate } from "../common/pagination";
 import { ACCESS_TTL_MS, AuthService, REFRESH_TTL_MS } from "./auth.service";
+import { requestMeta } from "../common/request-meta";
 
 /**
  * Secure cookies need HTTPS. COOKIE_SECURE=true|false forces it; otherwise it follows the request
@@ -28,9 +29,7 @@ function setCookies(req: Request, res: Response, t: { accessToken: string; refre
   res.cookie("gc_session", "1", { ...cookieBase(req), httpOnly: false, maxAge: REFRESH_TTL_MS() });
 }
 
-function meta(req: Request) {
-  return { ip: (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() || req.ip, userAgent: req.headers["user-agent"] };
-}
+const meta = requestMeta;
 
 @Controller("auth")
 export class AuthController {

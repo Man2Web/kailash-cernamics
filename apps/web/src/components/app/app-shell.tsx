@@ -116,7 +116,7 @@ function UserMenu() {
         <DropdownMenuLabel>
           <div className="font-medium">{user.name}</div>
           <div className="text-[12px] font-normal text-muted-foreground">
-            {user.role.name} · {user.email}
+            {user.role.name} · {user.phone || user.email}
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
