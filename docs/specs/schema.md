@@ -10,7 +10,7 @@ deleted_at (soft delete), branch_id where relevant. Money = BigInt paise. Tile q
 | --- | --- | --- |
 | Org | company, branch, godown, rack | branch: gstin, state_code, address, tally_company_name · rack: godown_id, code |
 | Users | user, role, permission, role_permission, user_branch | role-permission matrix, branch access, discount_limit_pct per role |
-| Masters | brand, category, series, size, finish, color | category.type: TILE / SANITARY / CP_FITTING / ACCESSORY / ADHESIVE · size: length_mm, width_mm, thickness_mm |
+| Masters | brand, category, series, size, finish, color | category.type: TILE / SANITARY / CP_FITTING / ACCESSORY / ADHESIVE · size: length_mm, width_mm, thickness_mm (always stored in mm), unit (FT / MM: the unit the size is typed, named and shown in — "2x4 ft" or "800x1600 mm"; rules in packages/shared/src/tile-size.ts) |
 | Product | product | sku, name, brand_id, category_id, series_id, size_id, finish_id, hsn, gst_rate, uom_type (PIECE_BOX_AREA / UNIT), pcs_per_box, sqft_per_box, sqm_per_box, weight_per_box_kg, mrp_paise, allow_loose_sale, images[], is_active, tally_stock_item_guid |
 | Product | product_variant | sanitary colour/variant: product_id, color_id, sku_suffix, mrp_paise |
 | Product | price_list, price_list_item | price_list.segment (RETAIL / CONTRACTOR / DEALER / BUILDER / CLEARANCE) · item: product_id, price_basis (PER_SQFT / PER_BOX / PER_UNIT), price_paise, valid_from |

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Catalogue — sizes in feet or mm
+- Each size is typed and shown in feet ("2x4 ft") or mm ("800x1600 mm"): pick Feet or mm on the size form, then type length and width in that unit. Thickness stays in mm. Sizes are still stored in mm, so stock, boxes and sq ft are unchanged.
+- Sizes already named the old mm way ("600x1200") are renamed once to feet ("2x4 ft"); each rename is in the audit log. A size can be switched to mm later on its edit form, and a name filled in from the size follows it.
+- Product form: a Feet / mm toggle beside Size. It starts at the chosen size's unit; typing "2x4" (feet) or "600x1200" (mm) finds the same tile even when it's saved in the other unit, or saves a new size in the unit typed. A unit written in the box ("600x1200 mm") wins over the toggle.
+- The same tile can't be saved twice (in either unit, or either way round); the message names the size it's already saved as. A different thickness is a different size.
+- Size master list shows Length and Width in each size's own unit, with a Unit column and filter.
+- Excel product import: the size column takes feet or mm, with an optional size_unit column (ft / mm); a size already saved in either unit is used as it is.
+
 ### Phone and tablet layout
 - On a phone every list page shows one card per record instead of a sideways-scrolling table: the name (or product) as the heading, the row's actions at the top right, and only the fields that have a value. Tapping a card opens it as before. Search, filters (two per line), column chooser, Excel export and paging all stay; a Sort picker replaces tapping column headings.
 - New quotation on a phone: the room header and the rate / discount row no longer push the page wider than the screen; Remove room shows as a bin icon.
