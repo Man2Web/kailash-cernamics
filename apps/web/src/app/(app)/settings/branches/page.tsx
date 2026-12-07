@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { orgBranchSchema, orgGodownSchema, orgRackSchema, STATES, labelOf } from "@gc/shared";
 import { PageHeader } from "@/components/common/page-header";
 import { MasterPage, type MasterConfig } from "@/components/common/master-page";
@@ -153,6 +153,11 @@ const TABS = { branches: "Branches", godowns: "Godowns", racks: "Racks", series:
 
 export default function BranchesPage() {
   const [tab, setTab] = useState<keyof typeof TABS>("branches");
+  // ?tab=godowns opens that tab (e.g. the link from Inventory → Opening stock)
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("tab");
+    if (wanted && wanted in TABS) setTab(wanted as keyof typeof TABS);
+  }, []);
   return (
     <>
       <PageHeader title="Branches & godowns" description="Branches (GSTIN, state, Tally company), godowns and showrooms, racks and document number series." />

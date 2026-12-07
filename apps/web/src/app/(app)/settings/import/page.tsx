@@ -42,7 +42,7 @@ const KEY_LABEL: Record<Kind, string> = { products: "SKU", parties: "Name", "ope
 
 const HELP: Partial<Record<Kind, string>> = {
   "opening-stock":
-    "Physical count by shade per godown. Tiles need batch_no, shade_code and caliber; quantity is boxes + loose pcs (sanitary: boxes = units). Each batch can be loaded once per godown.",
+    "Physical count by shade per godown. Tiles need shade_code and caliber; batch_no is optional (blank: the batch is named shade-caliber, e.g. S1-C2). Quantity is boxes + loose pcs (sanitary: boxes = units). Each batch can be loaded once per godown. To type it in instead, use Inventory → Opening stock.",
   "opening-outstanding":
     "Unpaid bills from Tally's bill-wise outstanding. They post as invoices numbered with the Tally bill no. (not sent back to Tally) so receipts can be allocated to them.",
 };

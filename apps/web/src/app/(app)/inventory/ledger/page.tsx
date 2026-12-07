@@ -25,7 +25,7 @@ interface Row {
   rack: { code: string } | null;
 }
 
-const REF_TYPES = ["GRN", "GRN_CANCEL", "TRANSFER", "TRANSFER_CANCEL", "ADJUSTMENT", "BREAKAGE", "WRITE_OFF", "DEBIT_NOTE", "INVOICE", "CHALLAN", "SALES_RETURN", "RESERVATION"];
+const REF_TYPES = ["OPENING_STOCK", "GRN", "GRN_CANCEL", "TRANSFER", "TRANSFER_CANCEL", "ADJUSTMENT", "BREAKAGE", "WRITE_OFF", "DEBIT_NOTE", "INVOICE", "CHALLAN", "SALES_RETURN", "RESERVATION"];
 
 function LedgerTable() {
   const sp = useSearchParams();
