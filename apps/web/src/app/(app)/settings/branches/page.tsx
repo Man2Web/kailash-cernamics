@@ -58,6 +58,10 @@ const branches: MasterConfig<Branch> = {
   writePerm: "org.write",
   schema: orgBranchSchema,
   defaults: { code: "", name: "", city: "", state: "Tamil Nadu", stateCode: "33", gstin: "", phone: "", address: "", tallyCompanyName: "Kailash Ceramics", isActive: true },
+  // the branch switcher and header come from the signed-in session, so refresh it after a change
+  alsoRefresh: ["/auth/me"],
+  deleteConfirm: (b) =>
+    `Delete branch ${b.code} · ${b.name}?\n\nIts godowns and racks are removed and staff lose access to it. Its invoices, GRNs and stock history are kept for records. This cannot be undone here.\n\nA branch that still holds stock, or the only active branch, cannot be deleted.`,
   columns: [
     { accessorKey: "code", header: "Code", meta: { sortKey: "code", className: "font-mono" } },
     { accessorKey: "name", header: "Name", cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
