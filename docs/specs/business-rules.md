@@ -17,6 +17,7 @@ With pcs_per_box = P and sqft_per_box = A:
 
 ## Shade, caliber and grade
 - Every tile GRN line must capture batch_no, shade_code, caliber and grade before stock posts.
+- Opening stock (Inventory → Opening stock, or the Excel import) needs shade_code and caliber for tiles; batch_no may be blank, and the batch is then named `<shade>-<caliber>` (e.g. S1-C2). Each batch is loaded once per godown; later corrections go through a stock adjustment.
 - A sales order line reserves from ONE batch. If one batch cannot fill it, show available batches with
   quantity and let the user split the line or choose another product.
 - Warn on invoice/challan when a customer site receives a different shade than an earlier delivery.

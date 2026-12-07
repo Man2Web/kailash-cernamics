@@ -90,21 +90,26 @@ export class GoliveService {
     const plans: (StockPlan | null)[] = [];
     const seen = new Set<string>();
     const godowns = await this.prisma.godown.findMany({ where: { branchId, deletedAt: null }, include: { racks: { where: { deletedAt: null } } } });
+    // the Excel file names things by code (sku, godown_code, rack_code); the Opening stock screen sends ids
     const skus = [...new Set(rows.map((r) => s(r.sku).toUpperCase()).filter(Boolean))];
-    const products = await this.prisma.product.findMany({ where: { sku: { in: skus, mode: "insensitive" }, deletedAt: null } });
+    const productIds = [...new Set(rows.map((r) => s(r.product_id)).filter(Boolean))];
+    const products = await this.prisma.product.findMany({ where: { OR: [{ sku: { in: skus, mode: "insensitive" } }, { id: { in: productIds } }], deletedAt: null } });
 
     for (const [i, r] of rows.entries()) {
       const errors: string[] = [];
       const notes: string[] = [];
-      const sku = s(r.sku);
-      const product = products.find((p) => p.sku.toUpperCase() === sku.toUpperCase());
-      if (!sku) errors.push("sku is required");
-      else if (!product) errors.push(`Product ${sku} not found`);
-      const godown = godowns.find((g) => g.code.toUpperCase() === s(r.godown_code).toUpperCase());
-      if (!godown) errors.push(`Godown "${s(r.godown_code)}" not found in this branch`);
+      const productId = s(r.product_id);
+      const product = productId ? products.find((p) => p.id === productId) : products.find((p) => p.sku.toUpperCase() === s(r.sku).toUpperCase());
+      const sku = product?.sku ?? s(r.sku);
+      if (!sku && !productId) errors.push("sku is required");
+      else if (!product) errors.push(`Product ${sku || "picked"} not found`);
+      const godownId = s(r.godown_id);
+      const godown = godownId ? godowns.find((g) => g.id === godownId) : godowns.find((g) => g.code.toUpperCase() === s(r.godown_code).toUpperCase());
+      if (!godown) errors.push(godownId || !s(r.godown_code) ? "Pick the godown" : `Godown "${s(r.godown_code)}" not found in this branch`);
+      const rackId = s(r.rack_id);
       const rackCode = s(r.rack_code);
-      const rack = rackCode && godown ? godown.racks.find((x) => x.code.toUpperCase() === rackCode.toUpperCase()) : null;
-      if (rackCode && godown && !rack) errors.push(`Rack "${rackCode}" not found in ${godown.code}`);
+      const rack = !godown ? null : rackId ? godown.racks.find((x) => x.id === rackId) : rackCode ? godown.racks.find((x) => x.code.toUpperCase() === rackCode.toUpperCase()) : null;
+      if ((rackId || rackCode) && godown && !rack) errors.push(`Rack "${rackCode || "picked"}" not found in ${godown.code}`);
 
       const isTile = product?.uomType === "PIECE_BOX_AREA";
       let batchNo = s(r.batch_no);
@@ -113,9 +118,13 @@ export class GoliveService {
       const gradeRaw = s(r.grade).toUpperCase() || "STANDARD";
       if (!(GRADES as readonly string[]).includes(gradeRaw)) errors.push(`Grade must be one of ${GRADES.join(", ")}`);
       if (product && isTile) {
-        if (!batchNo) errors.push("batch_no is required for tiles");
         if (!shadeCode) errors.push("shade_code is required for tiles");
         if (!caliber) errors.push("caliber is required for tiles");
+        // older stock often has no batch / lot no.: the shade and caliber name the batch
+        if (!batchNo && shadeCode && caliber) {
+          batchNo = `${shadeCode}-${caliber}`.toUpperCase();
+          notes.push(`No batch no.: saved as batch ${batchNo}`);
+        }
       } else if (product) {
         batchNo = batchNo || "DEFAULT";
         shadeCode = shadeCode || "-";
@@ -424,7 +433,7 @@ export class GoliveService {
       label: "Opening stock by shade per godown",
       status: opening ? "pass" : grns ? "warn" : "fail",
       detail: opening ? `${opening} opening stock row(s) posted` : grns ? `No opening import; ${grns} GRN(s) posted` : "No stock in this branch yet",
-      href: "/settings/import?kind=opening-stock",
+      href: "/inventory/opening",
     });
     const openingBills = await this.prisma.invoice.count({ where: { branchId, notes: "Opening balance (Tally bill-wise)", deletedAt: null } });
     add({

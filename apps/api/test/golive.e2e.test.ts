@@ -40,7 +40,9 @@ describe("go-live imports and checklist", () => {
     expect(res.body.total).toBe(4);
     expect(res.body.errorCount).toBe(2);
     expect(res.body.results[2].errors[0]).toMatch(/not found/);
-    expect(res.body.results[3].errors.join(" ")).toMatch(/batch_no is required/);
+    // a tile needs its shade and caliber; the batch no. may be left out
+    expect(res.body.results[3].errors.join(" ")).toMatch(/shade_code is required/);
+    expect(res.body.results[3].errors.join(" ")).not.toMatch(/batch_no/);
     expect(res.body.results[0].notes.join(" ")).toMatch(/10 box \+ 2 pcs/);
   });
 
@@ -67,6 +69,38 @@ describe("go-live imports and checklist", () => {
     const again = await owner.post("/api/import/opening-stock/preview", { rows: stockRows() });
     expect(again.body.errorCount).toBe(2);
     expect(again.body.results[0].errors[0]).toMatch(/already imported/);
+  });
+
+  it("takes lines from the Opening stock screen by id; a tile without a batch no. is named by its shade and caliber", async () => {
+    const main = await t.prisma.godown.findFirstOrThrow({ where: { code: "MAIN" } });
+    const rack = await t.prisma.rack.findFirstOrThrow({ where: { godownId: main.id, code: "A2" } });
+    const screenRows = [
+      { product_id: tile.id, godown_id: main.id, rack_id: rack.id, batch_no: "", shade_code: "s7", caliber: "c3", grade: "STANDARD", boxes: "5", loose_pcs: "0", landed_cost_per_box: "" },
+    ];
+    const prev = await owner.post("/api/import/opening-stock/preview", { rows: screenRows });
+    expect(prev.body.errorCount, JSON.stringify(prev.body)).toBe(0);
+    expect(prev.body.results[0].key).toBe("GL-TILE-6060");
+    expect(prev.body.results[0].notes.join(" ")).toMatch(/saved as batch S7-C3/);
+    expect((await owner.post("/api/import/opening-stock/commit", { rows: screenRows })).body.committed).toBe(true);
+    const batch = await t.prisma.batch.findUniqueOrThrow({ where: { productId_batchNo: { productId: tile.id, batchNo: "S7-C3" } } });
+    expect(batch).toMatchObject({ shadeCode: "s7", caliber: "c3", grade: "STANDARD" });
+    const bal = await t.prisma.stockBalance.findFirstOrThrow({ where: { productId: tile.id, batchId: batch.id, godownId: main.id, rackId: rack.id } });
+    expect(bal.qtyPcs).toBe(20);
+
+    // the same shade can't be loaded into the same godown twice
+    const again = await owner.post("/api/import/opening-stock/preview", { rows: screenRows });
+    expect(again.body.results[0].errors[0]).toMatch(/already imported/);
+
+    // a godown from another branch (or none) is refused
+    const none = await owner.post("/api/import/opening-stock/preview", { rows: [{ ...screenRows[0], godown_id: "" }] });
+    expect(none.body.results[0].errors).toContain("Pick the godown");
+
+    // the Opening stock list: ledger rows of this kind, with who entered them
+    const list = await owner.get("/api/stock/ledger?refType=OPENING_STOCK");
+    expect(list.body.total).toBe(3);
+    expect(list.body.items[0]).toMatchObject({ refType: "OPENING_STOCK", qtyPcs: 20, text: "5 box (77.5 sq ft)", byName: "Super Admin" });
+    const audit = await t.prisma.auditLog.count({ where: { entity: "opening_stock", action: "import" } });
+    expect(audit).toBe(2);
   });
 
   it("imports opening outstanding bills that receipts can settle by bill", async () => {

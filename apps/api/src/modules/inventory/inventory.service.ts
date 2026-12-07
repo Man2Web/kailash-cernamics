@@ -315,7 +315,11 @@ export class InventoryService implements OnModuleInit {
       orderBy: { postedAt: "desc" },
     });
     const cost = canSeeCost();
-    page.items = page.items.map((r) => ({ ...r, ratePaise: cost ? r.ratePaise : undefined, text: qtyText(r.qtyPcs, r.product) }));
+    // who posted each row (createdBy is a user id)
+    const userIds = [...new Set(page.items.map((r) => r.createdBy).filter(Boolean))] as string[];
+    const users = userIds.length ? await this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }) : [];
+    const nameOf = new Map(users.map((u) => [u.id, u.name]));
+    page.items = page.items.map((r) => ({ ...r, ratePaise: cost ? r.ratePaise : undefined, text: qtyText(r.qtyPcs, r.product), byName: (r.createdBy && nameOf.get(r.createdBy)) || null }));
     return page;
   }
 
