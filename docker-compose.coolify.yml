@@ -60,6 +60,8 @@ services:
       # Real company: no demo products, stock or invoices. Set SEED_DEMO=true in Coolify only for a showcase copy.
       SEED_DEMO: ${SEED_DEMO:-false}
       SEED_DEMO_USERS: ${SEED_DEMO_USERS:-false}
+      # First password for the staff in apps/api/src/seed/staff.ts (each created once; they change it in My account). Empty = none created.
+      STAFF_DEFAULT_PASSWORD: ${STAFF_DEFAULT_PASSWORD:-}
       # Traefik + Next.js sit in front of the API
       TRUST_PROXY: "2"
       COOKIE_SECURE: ${COOKIE_SECURE:-auto}

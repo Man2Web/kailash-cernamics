@@ -44,6 +44,9 @@ worker and web on the KVM 4 alongside other projects (CPU/memory limits set per 
 3. Environment Variables: Coolify fills the SERVICE_* secrets. Owner's first password =
    `SERVICE_PASSWORD_OWNER` (login `admin@kcvlr.com`). `SEED_DEMO=true` loads demo data;
    set `false` before go-live. Demo role logins stay disabled (`SEED_DEMO_USERS=false`).
+   `STAFF_DEFAULT_PASSWORD` (you type it in Coolify; never in git) creates the staff listed in
+   `apps/api/src/seed/staff.ts` on the next deploy: employee record + Sales counter login by mobile number, once per
+   number (a deleted login is never re-created). Each person changes the password in My account.
 4. Deploy. Health: `https://<domain>/health` (web) and `https://<domain>/api/health` (through web).
 
 ### Exact Coolify setup (one project, three apps + three databases)

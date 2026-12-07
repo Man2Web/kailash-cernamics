@@ -140,16 +140,26 @@ function UserDialog({ user, onClose }: { user: UserRow | null; onClose: () => vo
 }
 
 export default function UsersPage() {
-  const { can } = useSession();
+  const { can, user: me } = useSession();
   const [editing, setEditing] = useState<UserRow | "new" | null>(null);
   const roles = useApi<{ items: { id: string; name: string }[] }>("/roles", { pageSize: 100 });
+  const canWrite = can("user.write");
+  const remove = useApiMutation((u: UserRow) => api(`/users/${u.id}`, { method: "DELETE" }), ["/users", "/employees"]);
+  const confirmDelete = (u: UserRow) => {
+    const question =
+      `Delete the login for ${u.name}${u.phone ? ` (${u.phone})` : ""}?\n\n` +
+      "They are signed out at once and can no longer sign in or check in. Their employee record, attendance, " +
+      "invoices and history stay. Their mobile number can be given to a new login.";
+    if (!confirm(question)) return;
+    remove.mutate(u, { onSuccess: () => toast.success(`${u.name}'s login deleted`), onError: (e) => toast.error(e.message) });
+  };
   return (
     <>
       <PageHeader
         title="Users"
         description="Staff logins, roles and branch access."
         actions={
-          can("user.write") && (
+          canWrite && (
             <Button onClick={() => setEditing("new")}>
               <Plus className="size-4" /> New user
             </Button>
@@ -159,7 +169,21 @@ export default function UsersPage() {
       <DataTable<UserRow>
         endpoint="/users"
         exportName="users"
-        onRowClick={can("user.write") ? (u) => setEditing(u) : undefined}
+        onRowClick={canWrite ? (u) => setEditing(u) : undefined}
+        rowActions={
+          canWrite
+            ? [
+                { label: "Edit", onSelect: (u) => setEditing(u) },
+                {
+                  label: "Delete",
+                  destructive: true,
+                  onSelect: confirmDelete,
+                  // nobody deletes themselves; only the Super Admin deletes a Super Admin (the API checks both too)
+                  hidden: (u) => u.id === me.id || (u.role.code === "OWNER" && me.role.code !== "OWNER"),
+                },
+              ]
+            : undefined
+        }
         filters={[
           { key: "roleId", label: "Role", options: (roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name })) },
           { key: "isActive", label: "Status", options: [{ value: "true", label: "Active" }, { value: "false", label: "Inactive" }] },

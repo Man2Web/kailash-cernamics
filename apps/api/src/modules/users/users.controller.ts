@@ -18,7 +18,7 @@ import type { AuthUser } from "../../common/context";
 import { ZodPipe } from "../../common/zod.pipe";
 import { paginate, pickFilters, searchWhere } from "../../common/pagination";
 import { stampCreate, stampUpdate } from "../../common/context";
-import { assertMobileFree } from "../../common/login-mobile";
+import { assertMobileFree, releaseDeletedEmail } from "../../common/login-mobile";
 import { invalidateUserCache } from "../../common/guards";
 import { hashPassword } from "../../auth/auth.service";
 
@@ -77,6 +77,7 @@ export class UsersController {
     const passwordHash = await hashPassword(password);
     return this.prisma.tx(async (tx) => {
       await assertMobileFree(tx, rest.phone);
+      await releaseDeletedEmail(tx, this.audit, rest.email);
       // No branch picked (the picker is hidden while there is one branch) means every active branch: a login with no
       // branch could not open the app at all.
       const ids = branchIds.length ? branchIds : (await tx.branch.findMany({ where: { deletedAt: null, isActive: true }, select: { id: true } })).map((b) => b.id);
@@ -99,6 +100,7 @@ export class UsersController {
       const before = await tx.user.findFirst({ where: { id, deletedAt: null }, select: userSelect });
       if (!before) throw new NotFoundException();
       if (rest.phone) await assertMobileFree(tx, rest.phone, id);
+      if (rest.email && rest.email !== before.email) await releaseDeletedEmail(tx, this.audit, rest.email);
       await tx.user.update({ where: { id }, data: { ...rest, ...stampUpdate() } });
       if (branchIds) await this.setBranches(tx, id, branchIds);
       const after = await tx.user.findUniqueOrThrow({ where: { id }, select: userSelect });
@@ -182,9 +184,21 @@ export class UsersController {
     await this.prisma.tx(async (tx) => {
       const before = await tx.user.findFirst({ where: { id, deletedAt: null }, select: userSelect });
       if (!before) throw new NotFoundException();
+      // Only a Super Admin removes a Super Admin. Nobody can delete themselves, so at least one always remains.
+      if (before.role.code === "OWNER" && me.roleCode !== "OWNER") throw new ForbiddenException("Only the Super Admin can delete a Super Admin login.");
+
+      // Their employee record and attendance history stay, without a login (a new one can be linked later).
+      const employee = await tx.employee.findFirst({ where: { userId: id, deletedAt: null }, select: { id: true, employeeNo: true } });
+      if (employee) {
+        await tx.employee.update({ where: { id: employee.id }, data: { userId: null, ...stampUpdate() } });
+        await this.audit.log({ entity: "employee", entityId: employee.id, action: "update", before: { userId: id }, after: { userId: null, reason: "login deleted" } }, tx);
+      }
+      // Soft delete: their documents and history stay. The mobile number is free at once (sign-in skips deleted
+      // logins). The email stays on the row, so the deploy seed (which finds its logins by email) never re-creates a
+      // deleted login; a new login given the same email takes it over (releaseDeletedEmail).
       await tx.user.update({ where: { id }, data: { deletedAt: new Date(), isActive: false, ...stampUpdate() } });
       await tx.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
-      await this.audit.log({ entity: "user", entityId: id, action: "delete", before }, tx);
+      await this.audit.log({ entity: "user", entityId: id, action: "delete", before, after: { employeeUnlinked: employee?.employeeNo ?? null } }, tx);
     });
     invalidateUserCache(id);
     return { ok: true };

@@ -44,6 +44,11 @@
 - With a single active branch (Vellore), the Branch picker on the employee form and "Branch access" on the user form are hidden; new employees and users get Vellore automatically.
 - Users list shows Mobile and Email columns; My account and the sidebar show the mobile number.
 
+### Settings — delete users; staff logins for Vishwa, Mustafa, Priya and Vasudevan
+- Settings → Users: each row has a ⋯ menu with Edit and Delete. Deleting a login signs the person out at once and stops sign-in and check-in; their employee record, attendance, invoices and history stay (soft delete), and the employee shows "No login". Their mobile number is free for a new login straight away; their email stays reserved until a new login is given it. Nobody can delete themselves, and only the Super Admin can delete a Super Admin login.
+- A redeploy never brings back a deleted login.
+- Staff list (apps/api/src/seed/staff.ts): Vishwa, Mustafa, Priya and Vasudevan each get an employee record (next free KC-EMP number) and a Sales counter login by mobile number on the next deploy, once per number, with the first password from the new `STAFF_DEFAULT_PASSWORD` setting (set in Coolify, never in git). They change it in My account.
+
 ## [0.2.0] — 2026-10-24 (tile & sanitary inventory)
 
 ### Shade & lot control
