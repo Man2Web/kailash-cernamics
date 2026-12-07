@@ -9,6 +9,7 @@ import { seedDemoLots } from "../apps/api/src/seed/demo-lots";
 import { seedDemoOps } from "../apps/api/src/seed/demo-ops";
 import { seedDemoSamples } from "../apps/api/src/seed/demo-samples";
 import { seedDemoOffice } from "../apps/api/src/seed/demo-office";
+import { seedStaff } from "../apps/api/src/seed/staff";
 
 const prisma = new PrismaClient();
 
@@ -24,6 +25,8 @@ async function main() {
     await seedDemoSamples(prisma, base);
     await seedDemoOffice(prisma, base);
   }
+  // Kailash's own staff logins (apps/api/src/seed/staff.ts), only when STAFF_DEFAULT_PASSWORD is set.
+  await seedStaff(prisma);
   if (process.env.OWNER_PASSWORD) {
     console.log("Seeded. Owner login: admin@kcvlr.com (first password = OWNER_PASSWORD)");
   } else {

@@ -11,7 +11,7 @@ import { paginate, searchWhere } from "../../common/pagination";
 import { hashPassword } from "../../auth/auth.service";
 import { ATTENDANCE_DISPLAY_ROLE } from "./attendance.controller";
 import { assertSuperAdmin } from "../../common/super-admin";
-import { assertMobileFree } from "../../common/login-mobile";
+import { assertMobileFree, releaseDeletedEmail } from "../../common/login-mobile";
 import { invalidateUserCache } from "../../common/guards";
 
 const include = {
@@ -92,6 +92,7 @@ export class EmployeesController {
     return this.prisma.tx(async (tx) => {
       // Staff sign in (and check in) with their mobile number; the email is optional.
       await assertMobileFree(tx, body.phone);
+      await releaseDeletedEmail(tx, this.audit, body.email);
       const user = await tx.user.create({
         data: {
           email: body.email || null,
