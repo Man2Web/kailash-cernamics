@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 export interface AuthUser {
   id: string;
-  email: string;
+  email: string | null;
   name: string;
   roleId: string;
   roleCode: string;

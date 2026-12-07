@@ -6,7 +6,7 @@ import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { z } from "zod";
-import { EMPLOYEE_STATUSES, employeeCreateSchema, labelOf } from "@gc/shared";
+import { EMPLOYEE_STATUSES, employeeCreateSchema, labelOf, mobileDigits } from "@gc/shared";
 import { PageHeader, Section } from "@/components/common/page-header";
 import { FormGrid, SelectField, SwitchField, TextField } from "@/components/common/form-fields";
 import { Button } from "@/components/ui/button";
@@ -27,17 +27,17 @@ export interface EmployeeRow {
   branchId: string | null;
   joiningDate: string;
   branch: { id: string; code: string; name: string } | null;
-  user: { id: string; email: string; isActive: boolean; role: { id: string; code: string; name: string } } | null;
+  user: { id: string; email: string | null; phone: string | null; isActive: boolean; role: { id: string; code: string; name: string } } | null;
 }
 
-// Creating a login alongside the employee needs a role and a password; the schema enforces that here so the
-// form shows the message next to the right field before anything is sent.
+// Creating a login alongside the employee needs a mobile number (their sign-in name), a role and a password; the
+// schema enforces that here so the form shows the message next to the right field before anything is sent.
 const formSchema = employeeCreateSchema
   .omit({ userId: true })
   .extend({ createLogin: z.boolean(), roleId: z.string().optional(), password: z.string().optional() })
   .superRefine((v, ctx) => {
     if (!v.createLogin) return;
-    if (!v.email) ctx.addIssue({ code: "custom", path: ["email"], message: "Email is the login name" });
+    if (mobileDigits(v.phone).length !== 10) ctx.addIssue({ code: "custom", path: ["phone"], message: "Enter a 10-digit mobile number: it is their login name" });
     if (!v.roleId) ctx.addIssue({ code: "custom", path: ["roleId"], message: "Choose a role" });
     if (!v.password || v.password.length < 8) ctx.addIssue({ code: "custom", path: ["password"], message: "At least 8 characters" });
   });
@@ -49,7 +49,10 @@ export function EmployeeForm({ employee }: { employee?: EmployeeRow }) {
   const router = useRouter();
   const { can, user } = useSession();
   const editing = !!employee;
-  const branches = useApi<{ items: { id: string; code: string; name: string }[] }>("/branches", { pageSize: 100 });
+  const branches = useApi<{ items: { id: string; code: string; name: string }[] }>("/branches", { pageSize: 100, isActive: "true" });
+  // Kailash runs one branch (Vellore). While that is so there is nothing to choose: staff go on that branch.
+  const branchItems = branches.data?.items ?? [];
+  const onlyBranch = branchItems.length === 1 ? branchItems[0] : null;
   const roles = useApi<{ items: { id: string; name: string; code: string; permissions: string[] }[] }>(can("user.read") ? "/roles" : null, { pageSize: 100 });
   const canLogin = !editing && can("user.write");
   // Deciding what each person can see (Tally included) is the Super Admin's alone; others never see this section.
@@ -89,7 +92,7 @@ export function EmployeeForm({ employee }: { employee?: EmployeeRow }) {
 
   const save = useApiMutation(async (v: Values) => {
     const { createLogin: login, roleId, password, ...rest } = v;
-    const body = { ...rest, branchId: rest.branchId || null, email: rest.email || null, phone: rest.phone || null };
+    const body = { ...rest, branchId: rest.branchId || onlyBranch?.id || null, email: rest.email || null, phone: rest.phone || null };
     if (editing) {
       const out = await api(`/employees/${employee!.id}`, { method: "PATCH", body });
       const now = JSON.stringify({ u: access.useCustomAccess, c: [...access.codes].sort() });
@@ -139,16 +142,25 @@ export function EmployeeForm({ employee }: { employee?: EmployeeRow }) {
           <FormGrid>
             <TextField control={form.control} name="name" label="Full name" required autoFocus />
             <TextField control={form.control} name="employeeNo" label="Employee ID" required placeholder="e.g. KC-014" />
-            <TextField control={form.control} name="phone" label="Mobile" type="tel" />
+            <TextField
+              control={form.control}
+              name="phone"
+              label="Mobile number"
+              type="tel"
+              required={!editing && createLogin}
+              hint={(!editing && createLogin) || employee?.user ? "Also their login name: they sign in and check in with it." : undefined}
+            />
             <TextField control={form.control} name="jobTitle" label="Job title" placeholder="e.g. Sales executive" />
             <TextField control={form.control} name="department" label="Department" placeholder="e.g. Sales, Godown, Accounts" />
-            <SelectField
-              control={form.control}
-              name="branchId"
-              label="Branch"
-              allowEmpty="All branches"
-              options={(branches.data?.items ?? []).map((b) => ({ value: b.id, label: `${b.code} · ${b.name}` }))}
-            />
+            {!onlyBranch && (
+              <SelectField
+                control={form.control}
+                name="branchId"
+                label="Branch"
+                allowEmpty="All branches"
+                options={branchItems.map((b) => ({ value: b.id, label: `${b.code} · ${b.name}` }))}
+              />
+            )}
             <TextField control={form.control} name="joiningDate" label="Joining date" type="date" />
             <SelectField control={form.control} name="status" label="Status" options={EMPLOYEE_STATUSES.map((s) => ({ value: s, label: labelOf(s) }))} />
           </FormGrid>
@@ -159,10 +171,10 @@ export function EmployeeForm({ employee }: { employee?: EmployeeRow }) {
             employee!.user ? (
               <div className="space-y-1 text-[13.5px]">
                 <div>
-                  Signs in as <span className="font-medium">{employee!.user.email}</span> · {employee!.user.role.name}
+                  Signs in with <span className="font-medium">{[employee!.user.phone, employee!.user.email].filter(Boolean).join(" or ")}</span> · {employee!.user.role.name}
                 </div>
                 <div className="text-muted-foreground">
-                  They check in by scanning the attendance screen with their own account. Change the role or password under Settings → Users.
+                  They check in by scanning the attendance screen, then entering their mobile number and password. Change the role or password under Settings → Users.
                 </div>
               </div>
             ) : (
@@ -173,7 +185,7 @@ export function EmployeeForm({ employee }: { employee?: EmployeeRow }) {
               <SwitchField control={form.control} name="createLogin" label="Create a login for this employee" />
               {createLogin && (
                 <FormGrid>
-                  <TextField control={form.control} name="email" label="Email (login name)" type="email" required />
+                  <p className="text-[13px] text-muted-foreground sm:col-span-2">They sign in to the app and check in with their mobile number and this password.</p>
                   <SelectField
                     control={form.control}
                     name="roleId"
@@ -182,6 +194,7 @@ export function EmployeeForm({ employee }: { employee?: EmployeeRow }) {
                     options={(roles.data?.items ?? []).filter((r) => r.code !== "ATTENDANCE_DISPLAY").map((r) => ({ value: r.id, label: r.name }))}
                   />
                   <TextField control={form.control} name="password" label="Password" type="password" required hint="At least 8 characters. They can change it after signing in." />
+                  <TextField control={form.control} name="email" label="Email (optional)" type="email" hint="Only if they also want to sign in with an email." />
                 </FormGrid>
               )}
             </div>

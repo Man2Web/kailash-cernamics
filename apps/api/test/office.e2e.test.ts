@@ -30,7 +30,7 @@ describe("office: employees and attendance", () => {
     expect(a.status).toBe(201);
     employeeA = a.body.id;
     const b = await owner.post("/api/employees/with-login", {
-      employeeNo: "kc-002", name: "Bala Staff", email: "bala@test.local", jobTitle: "Godown", roleId: await roleId("GODOWN"), password: SEED_PASSWORD,
+      employeeNo: "kc-002", name: "Bala Staff", email: "bala@test.local", phone: "9876500002", jobTitle: "Godown", roleId: await roleId("GODOWN"), password: SEED_PASSWORD,
     });
     employeeB = b.body.id;
     staffA = await loginAs(t.app, "anita@test.local");
@@ -77,11 +77,11 @@ describe("office: employees and attendance", () => {
     expect(e.userId).toBeTruthy();
     expect(e.employeeNo).toBe("KC-001");
     const bad = await owner.post("/api/employees/with-login", {
-      employeeNo: "KC-009", name: "Screen As Employee", email: "x@test.local", roleId: await roleId("ATTENDANCE_DISPLAY"), password: SEED_PASSWORD,
+      employeeNo: "KC-009", name: "Screen As Employee", email: "x@test.local", phone: "9876500009", roleId: await roleId("ATTENDANCE_DISPLAY"), password: SEED_PASSWORD,
     });
     expect(bad.status).toBe(400);
     const dup = await owner.post("/api/employees/with-login", {
-      employeeNo: "KC-001", name: "Dup", email: "dup@test.local", roleId: await roleId("SALES"), password: SEED_PASSWORD,
+      employeeNo: "KC-001", name: "Dup", email: "dup@test.local", phone: "9876500011", roleId: await roleId("SALES"), password: SEED_PASSWORD,
     });
     expect(dup.status).toBeGreaterThanOrEqual(400);
     expect(dup.status).toBeLessThan(500);
@@ -188,49 +188,62 @@ describe("office: employees and attendance", () => {
     expect(after.branches.map((b) => b.branchId)).toEqual([branch.id]);
   });
 
-  it("scan page without signing in: ID or mobile number plus a live QR code checks the employee in and out", async () => {
+  it("scan page without signing in: mobile number and password plus a live QR code check the employee in and out", async () => {
     const guest = (await import("supertest")).default(t.app.getHttpServer());
     const call = async (kind: string, body: object) => guest.post(`/api/attendance/public/${kind}`).set("Idempotency-Key", crypto.randomUUID()).send(body);
     const tok = async () => (await screen.get("/api/attendance/qr-token")).body.token as string;
+    const pw = SEED_PASSWORD;
 
-    const c = await owner.post("/api/employees", { employeeNo: "KC-050", name: "Deepa Walkin", phone: "+91 98765 11111" });
-    expect(c.status).toBe(201);
+    // Deepa signs in with her mobile number only: no email on the login
+    const c = await owner.post("/api/employees/with-login", { employeeNo: "KC-050", name: "Deepa Walkin", phone: "+91 98765 11111", roleId: await roleId("SALES"), password: pw });
+    expect(c.status, JSON.stringify(c.body)).toBe(201);
+    expect(c.body.user).toMatchObject({ email: null, phone: "+91 98765 11111" });
+    // An employee without a login cannot check in by number any more
+    await owner.post("/api/employees", { employeeNo: "KC-051", name: "No Login", phone: "9876522222" });
 
     // Valid code check, and a rejected one
     expect((await call("verify", { token: await tok() })).body.valid).toBe(true);
     expect((await call("verify", { token: "x-1-0000000000000000" })).body.valid).toBe(false);
     const stale = issueAttendanceToken(Date.now() - 3 * 60_000).token;
-    expect((await call("check-in", { token: stale, identifier: "9876511111" })).status).toBe(400);
+    expect((await call("check-in", { token: stale, identifier: "9876511111", password: pw })).status).toBe(400);
 
-    // Unknown number
-    const unknown = await call("check-in", { token: await tok(), identifier: "9000000000" });
-    expect(unknown.status).toBe(400);
-    expect(JSON.stringify(unknown.body)).toMatch(/not registered/i);
+    // The mobile number alone is never enough
+    expect((await call("check-in", { token: await tok(), identifier: "9876511111" })).status).toBe(400);
+    const wrong = await call("check-in", { token: await tok(), identifier: "9876511111", password: "not-her-password" });
+    expect(wrong.status).toBe(401);
+    expect(wrong.body.message).toMatch(/mobile number or password is wrong/i);
+    expect(await t.prisma.loginEvent.count({ where: { email: "9876511111", success: false, reason: { startsWith: "attendance check-in" } } })).toBe(1);
+    expect((await call("check-in", { token: await tok(), identifier: "9000000000", password: pw })).status).toBe(401); // unknown number
+    expect((await call("check-in", { token: await tok(), identifier: "9876522222", password: pw })).status).toBe(401); // employee with no login
+    expect((await call("check-in", { token: await tok(), identifier: "KC-050", password: pw })).status).toBe(401); // employee ID is not a login
+    expect(await t.prisma.attendanceRecord.count({ where: { employee: { employeeNo: { in: ["KC-050", "KC-051"] } } } })).toBe(0);
 
-    // Mobile number in a different format than stored, then employee ID for the second action
-    const inn = await call("check-in", { token: await tok(), identifier: "098765-11111" });
-    expect(inn.status).toBe(201);
+    // Mobile number in a different format than stored, with her password
+    const inn = await call("check-in", { token: await tok(), identifier: "098765-11111", password: pw });
+    expect(inn.status, JSON.stringify(inn.body)).toBe(201);
     expect(inn.body.employeeName).toBe("Deepa Walkin");
     expect(inn.body.message).toMatch(/checked in at/i);
-    const again = await call("check-in", { token: await tok(), identifier: "9876511111" });
+    const rec = await t.prisma.attendanceRecord.findFirstOrThrow({ where: { employee: { employeeNo: "KC-050" } } });
+    expect(rec.createdBy).toBe(c.body.userId); // recorded as her own check-in
+    const again = await call("check-in", { token: await tok(), identifier: "9876511111", password: pw });
     expect(again.status).toBe(400);
-    const status = await call("status", { token: await tok(), identifier: "kc-050" });
+    const status = await call("status", { token: await tok(), identifier: "9876511111", password: pw });
     expect(status.body.state).toBe("CHECKED_IN");
-    const out = await call("check-out", { token: await tok(), identifier: "KC-050" });
+    const out = await call("check-out", { token: await tok(), identifier: "9876511111", password: pw });
     expect(out.status).toBe(201);
     expect(out.body.message).toMatch(/checked out at/i);
-    // No token, no entry: the identifier alone is never enough
-    expect((await call("status", { identifier: "KC-050" })).status).toBe(400);
+    // No token, no entry
+    expect((await call("status", { identifier: "9876511111", password: pw })).status).toBe(400);
   });
 
-  it("two employees sharing one mobile number cannot be checked in by that number", async () => {
-    await owner.post("/api/employees", { employeeNo: "KC-060", name: "Twin One", phone: "9811111111" });
-    await owner.post("/api/employees", { employeeNo: "KC-061", name: "Twin Two", phone: "9811111111" });
-    const guest = (await import("supertest")).default(t.app.getHttpServer());
-    const token = (await screen.get("/api/attendance/qr-token")).body.token as string;
-    const res = await guest.post("/api/attendance/public/check-in").set("Idempotency-Key", crypto.randomUUID()).send({ token, identifier: "9811111111" });
-    expect(res.status).toBe(400);
-    expect(await t.prisma.attendanceRecord.count({ where: { employee: { employeeNo: { in: ["KC-060", "KC-061"] } } } })).toBe(0);
+  it("a mobile number signs in to one login only", async () => {
+    const twin = await owner.post("/api/employees/with-login", { employeeNo: "KC-060", name: "Twin One", phone: "9811111111", roleId: await roleId("SALES"), password: SEED_PASSWORD });
+    expect(twin.status).toBe(201);
+    const clash = await owner.post("/api/employees/with-login", { employeeNo: "KC-061", name: "Twin Two", phone: "+91 98111 11111", roleId: await roleId("SALES"), password: SEED_PASSWORD });
+    expect(clash.status).toBe(400);
+    expect(clash.body.message).toMatch(/already signs in as Twin One/);
+    expect(await t.prisma.employee.count({ where: { employeeNo: "KC-061" } })).toBe(0);
+    expect((await owner.post("/api/users", { name: "Clash", phone: "9811111111", roleId: await roleId("SALES"), password: SEED_PASSWORD })).status).toBe(400);
   });
 
   it("Super Admin sees every employee live with a feed of recent check-ins and check-outs, and can look at another day", async () => {
@@ -261,6 +274,38 @@ describe("office: employees and attendance", () => {
     expect((await login("9123456789", SEED_PASSWORD)).status).toBe(401); // unknown number
     expect((await login("12345", SEED_PASSWORD)).status).toBe(401); // too short to be a number
   });
+
+  it("staff logins need no email: mobile number only, and changing the employee's mobile changes the sign-in", async () => {
+    const supertest = (await import("supertest")).default;
+    const login = (id: string) => supertest(t.app.getHttpServer()).post("/api/auth/login").send({ email: id, password: SEED_PASSWORD });
+    const e = await owner.post("/api/employees/with-login", { employeeNo: "KC-090", name: "Mobile Only", phone: "9876590000", roleId: await roleId("SALES"), password: SEED_PASSWORD });
+    expect(e.status, JSON.stringify(e.body)).toBe(201);
+    const signedIn = await login("9876590000");
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.body).toMatchObject({ email: null, phone: "9876590000", name: "Mobile Only" });
+
+    // a staff login needs a mobile number
+    const noMobile = await owner.post("/api/employees/with-login", { employeeNo: "KC-091", name: "No Mobile", email: "nomobile@test.local", roleId: await roleId("SALES"), password: SEED_PASSWORD });
+    expect(noMobile.status).toBe(400);
+
+    const moved = await owner.patch(`/api/employees/${e.body.id}`, { phone: "9876590001" });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    expect(moved.body.user.phone).toBe("9876590001");
+    expect((await login("9876590000")).status).toBe(401);
+    expect((await login("9876590001")).status).toBe(200);
+    // the only sign-in name cannot be removed
+    expect((await owner.patch(`/api/employees/${e.body.id}`, { phone: null })).status).toBe(400);
+
+    // Settings → Users: a login needs a mobile number or an email
+    expect((await owner.post("/api/users", { name: "Nothing", roleId: await roleId("SALES"), password: SEED_PASSWORD })).status).toBe(400);
+    const u = await owner.post("/api/users", { name: "Phone User", phone: "9876590002", roleId: await roleId("SALES"), password: SEED_PASSWORD });
+    expect(u.status, JSON.stringify(u.body)).toBe(201);
+    expect(u.body.email).toBeNull();
+    // no branch picked (one branch): the login still gets the branch
+    const me = await (await login("9876590002")).body;
+    expect(me.branches.map((b: { code: string }) => b.code)).toEqual(["VLR"]);
+  });
+
   it("Tally is Super Admin only by default: other roles cannot open it and the dashboard hides its figures", async () => {
     const mgr = await loginAs(t.app, "manager@kailashceramics.com");
     expect((await mgr.get("/api/tally/sync")).status).toBe(403);
@@ -272,7 +317,7 @@ describe("office: employees and attendance", () => {
   it("Super Admin picks exactly what a new employee can see while creating them", async () => {
     const codes = ["catalogue.read", "stock.read", "tally.read"];
     const c = await owner.post("/api/employees/with-login", {
-      employeeNo: "KC-070", name: "Custom Access", email: "custom@test.local", roleId: await roleId("SALES"), password: SEED_PASSWORD,
+      employeeNo: "KC-070", name: "Custom Access", email: "custom@test.local", phone: "9876500070", roleId: await roleId("SALES"), password: SEED_PASSWORD,
       access: { useCustomAccess: true, codes },
     });
     expect(c.status).toBe(201);
@@ -313,7 +358,7 @@ describe("office: employees and attendance", () => {
     expect((await owner.put(`/api/users/${admin.id}/access`, { useCustomAccess: true, codes: ["stock.read"] })).status).toBe(400);
     expect((await owner.put("/api/users/00000000-0000-0000-0000-000000000000/access", { useCustomAccess: false, codes: [] })).status).toBe(404);
     const bad = await owner.post("/api/employees/with-login", {
-      employeeNo: "KC-071", name: "Bad Codes", email: "bad@test.local", roleId: await roleId("SALES"), password: SEED_PASSWORD,
+      employeeNo: "KC-071", name: "Bad Codes", email: "bad@test.local", phone: "9876500071", roleId: await roleId("SALES"), password: SEED_PASSWORD,
       access: { useCustomAccess: true, codes: ["nope"] },
     });
     expect(bad.status).toBe(400);
@@ -323,7 +368,7 @@ describe("office: employees and attendance", () => {
   it("only the Super Admin can decide access: even someone allowed to manage users cannot", async () => {
     // A user-manager who is not the Super Admin: custom access with user + employee write.
     const c = await owner.post("/api/employees/with-login", {
-      employeeNo: "KC-072", name: "User Manager", email: "usermgr@test.local", roleId: await roleId("SALES"), password: SEED_PASSWORD,
+      employeeNo: "KC-072", name: "User Manager", email: "usermgr@test.local", phone: "9876500072", roleId: await roleId("SALES"), password: SEED_PASSWORD,
       access: { useCustomAccess: true, codes: ["user.read", "user.write", "employee.read", "employee.write"] },
     });
     expect(c.status).toBe(201);
@@ -332,7 +377,7 @@ describe("office: employees and attendance", () => {
     expect((await um.get(`/api/users/${target.id}/access`)).status).toBe(403);
     expect((await um.put(`/api/users/${target.id}/access`, { useCustomAccess: true, codes: ["tally.read"] })).status).toBe(403);
     const withAccess = await um.post("/api/employees/with-login", {
-      employeeNo: "KC-073", name: "Sneaky", email: "sneaky@test.local", roleId: await roleId("SALES"), password: SEED_PASSWORD,
+      employeeNo: "KC-073", name: "Sneaky", email: "sneaky@test.local", phone: "9876500073", roleId: await roleId("SALES"), password: SEED_PASSWORD,
       access: { useCustomAccess: true, codes: ["tally.read"] },
     });
     expect(withAccess.status).toBe(403);
@@ -343,14 +388,14 @@ describe("office: employees and attendance", () => {
     expect((await um.post("/api/roles", { code: "SNEAKY", name: "Sneaky" })).status).toBe(403);
     // They can still create an ordinary employee with the role defaults (no access choice).
     const plain = await um.post("/api/employees/with-login", {
-      employeeNo: "KC-074", name: "Plain Staff", email: "plain@test.local", roleId: salesRole, password: SEED_PASSWORD,
+      employeeNo: "KC-074", name: "Plain Staff", email: "plain@test.local", phone: "9876500074", roleId: salesRole, password: SEED_PASSWORD,
     });
     expect(plain.status).toBe(201);
   });
 
   it("an employee created for all branches can still open the app: their login gets every active branch", async () => {
     const c = await owner.post("/api/employees/with-login", {
-      employeeNo: "KC-080", name: "All Branches", email: "allbr@test.local", roleId: await roleId("SALES"), password: SEED_PASSWORD,
+      employeeNo: "KC-080", name: "All Branches", email: "allbr@test.local", phone: "9876500080", roleId: await roleId("SALES"), password: SEED_PASSWORD,
     });
     expect(c.status).toBe(201);
     const me = await (await loginAs(t.app, "allbr@test.local")).get("/api/auth/me");

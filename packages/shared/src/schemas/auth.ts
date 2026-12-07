@@ -15,7 +15,9 @@ export const changePasswordSchema = z.object({
 
 export interface SessionUser {
   id: string;
-  email: string;
+  /** null for staff who sign in with their mobile number only */
+  email: string | null;
+  phone: string | null;
   name: string;
   role: { id: string; code: string; name: string; discountLimitPct: number };
   permissions: string[];

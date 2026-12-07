@@ -4,6 +4,10 @@ import { AuditService } from "../../core/audit.service";
 import type { AuthUser } from "../../common/context";
 import { stampUpdate } from "../../common/context";
 import { verifyAttendanceToken } from "./attendance-token";
+import { AuthService } from "../../auth/auth.service";
+
+type PublicLogin = { token: string; identifier: string; password: string };
+type Meta = { ip?: string; userAgent?: string };
 
 const TZ = "Asia/Kolkata";
 /** Check-ins after this time (India time) are marked LATE. */
@@ -40,6 +44,7 @@ export class AttendanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly auth: AuthService,
   ) {}
 
   /** Branch scope: everyone sees employees without a branch plus their own branches. */
@@ -60,22 +65,15 @@ export class AttendanceService {
   }
 
   /**
-   * Employee typed (or pre-filled) on the scan page: employee ID, email or mobile number. Mobile numbers match on
-   * their last 10 digits so +91 / 0 prefixes and spaces do not matter. A number held by two employees matches neither.
+   * Scan page without being signed in: the employee's own login (mobile number or email, and password) names them.
+   * A wrong password is recorded in the login history, like a failed sign-in.
    */
-  private async employeeByIdentifier(identifier: string) {
-    const raw = (identifier || "").trim();
-    if (!raw) throw new BadRequestException("Please enter your mobile number.");
-    const lower = raw.toLowerCase();
-    const digits = raw.replace(/\D/g, "").slice(-10);
-    const all = await this.prisma.employee.findMany({ where: { deletedAt: null } });
-    const exact = all.filter((e) => e.employeeNo.toLowerCase() === lower || e.id.toLowerCase() === lower || (e.email ?? "").toLowerCase() === lower);
-    const byPhone = digits.length >= 10 ? all.filter((e) => (e.phone ?? "").replace(/\D/g, "").slice(-10) === digits) : [];
-    const matches = exact.length ? exact : byPhone;
-    if (matches.length !== 1) throw new BadRequestException("Mobile number is not registered");
-    const emp = matches[0];
+  private async employeeByLogin(login: PublicLogin, meta: Meta) {
+    const user = await this.auth.verifyCredentials(login.identifier, login.password, meta, "attendance check-in");
+    const emp = await this.prisma.employee.findFirst({ where: { userId: user.id, deletedAt: null } });
+    if (!emp) throw new ForbiddenException("Your login is not linked to an employee record. Ask the office to link it.");
     if (emp.status !== "ACTIVE") throw new ForbiddenException("This employee account is inactive. Please contact administration.");
-    return emp;
+    return { emp, userId: user.id };
   }
 
   private stateOf(rec: { checkInAt: Date | null; checkOutAt: Date | null } | null) {
@@ -117,22 +115,24 @@ export class AttendanceService {
     return this.markOut(await this.employeeFor(user), user.id);
   }
 
-  /** Scan page without signing in: the QR token proves they are at the office, the ID / mobile number names the employee. */
-  async publicStatus(identifier: string, token: string) {
-    this.requireToken(token);
-    const emp = await this.employeeByIdentifier(identifier);
+  /** Scan page without signing in: the QR token proves they are at the office, their mobile number and password who they are. */
+  async publicStatus(login: PublicLogin, meta: Meta) {
+    this.requireToken(login.token);
+    const { emp } = await this.employeeByLogin(login, meta);
     const rec = await this.prisma.attendanceRecord.findUnique({ where: { employeeId_attendanceDate: { employeeId: emp.id, attendanceDate: istDate() } } });
     return { employee: { name: emp.name, employeeNo: emp.employeeNo }, date: istDate(), state: this.stateOf(rec), record: rec ? this.shape(rec) : null };
   }
 
-  async publicCheckIn(identifier: string, token: string) {
-    this.requireToken(token);
-    return this.markIn(await this.employeeByIdentifier(identifier), null);
+  async publicCheckIn(login: PublicLogin, meta: Meta) {
+    this.requireToken(login.token);
+    const { emp, userId } = await this.employeeByLogin(login, meta);
+    return this.markIn(emp, userId);
   }
 
-  async publicCheckOut(identifier: string, token: string) {
-    this.requireToken(token);
-    return this.markOut(await this.employeeByIdentifier(identifier), null);
+  async publicCheckOut(login: PublicLogin, meta: Meta) {
+    this.requireToken(login.token);
+    const { emp, userId } = await this.employeeByLogin(login, meta);
+    return this.markOut(emp, userId);
   }
 
   private async markIn(emp: { id: string; branchId: string | null; name: string }, actorId: string | null) {

@@ -46,6 +46,32 @@ export class AuthService {
     return matches.length === 1 ? matches[0] : null;
   }
 
+  /**
+   * Accounts moved over from the previous Kailash app still hold bcrypt hashes. They are accepted once, then upgraded
+   * to argon2 straight away, so employees keep their passwords and the old format disappears with use.
+   */
+  private async passwordMatches(user: { id: string; passwordHash: string }, password: string) {
+    const legacy = /^\$2[aby]\$/.test(user.passwordHash);
+    const ok = legacy ? await bcrypt.compare(password, user.passwordHash).catch(() => false) : await verify(user.passwordHash, password).catch(() => false);
+    if (ok && legacy) await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(password) } });
+    return ok;
+  }
+
+  /**
+   * Check a mobile number (or email) and password without starting a session: staff checking in on the attendance
+   * page. Failures are recorded like sign-in failures, so repeated guessing shows up in the login history.
+   */
+  async verifyCredentials(identifier: string, password: string, meta: { ip?: string; userAgent?: string }, purpose: string) {
+    const user = await this.findLoginUser(identifier);
+    if (!user || user.deletedAt || !user.isActive || !(await this.passwordMatches(user, password))) {
+      await this.prisma.loginEvent.create({
+        data: { email: identifier, userId: user?.id, success: false, reason: `${purpose}: ${user ? "bad password or inactive" : "unknown user"}`, ip: meta.ip, userAgent: meta.userAgent },
+      });
+      throw new UnauthorizedException("Mobile number or password is wrong");
+    }
+    return user;
+  }
+
   async login(input: LoginInput, meta: { ip?: string; userAgent?: string }) {
     const user = await this.findLoginUser(input.email);
     const fail = async (reason: string, userId?: string) => {
@@ -53,12 +79,7 @@ export class AuthService {
       throw new UnauthorizedException("Email, mobile number or password is wrong");
     };
     if (!user || user.deletedAt || !user.isActive) return fail("unknown or inactive user", user?.id);
-    // Accounts moved over from the previous Kailash app still hold bcrypt hashes. They are accepted once, then upgraded
-    // to argon2 straight away, so employees keep their passwords and the old format disappears with use.
-    const legacy = /^\$2[aby]\$/.test(user.passwordHash);
-    const ok = legacy ? await bcrypt.compare(input.password, user.passwordHash).catch(() => false) : await verify(user.passwordHash, input.password).catch(() => false);
-    if (!ok) return fail("bad password", user.id);
-    if (legacy) await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(input.password) } });
+    if (!(await this.passwordMatches(user, input.password))) return fail("bad password", user.id);
     if (user.totpEnabled && user.totpSecret) {
       if (!input.totp) throw new UnauthorizedException({ message: "Enter the 6-digit code from your authenticator app", code: "TOTP_REQUIRED" });
       if (!verifyTotp(user.totpSecret, input.totp)) return fail("bad totp", user.id);
@@ -113,11 +134,12 @@ export class AuthService {
     const [role, branches, row] = await Promise.all([
       this.prisma.role.findUniqueOrThrow({ where: { id: u.roleId } }),
       this.prisma.branch.findMany({ where: { id: { in: u.branchIds } }, orderBy: { code: "asc" } }),
-      this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { totpEnabled: true } }),
+      this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { totpEnabled: true, phone: true } }),
     ]);
     return {
       id: u.id,
       email: u.email,
+      phone: row.phone,
       name: u.name,
       role: { id: role.id, code: role.code, name: role.name, discountLimitPct: role.discountLimitPct },
       permissions: [...u.permissions],
@@ -138,7 +160,7 @@ export class AuthService {
     const u = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     const secret = generateSecret();
     await this.prisma.user.update({ where: { id: userId }, data: { totpSecret: secret, totpEnabled: false } });
-    return { secret, otpauthUrl: otpauthUrl(secret, u.email) };
+    return { secret, otpauthUrl: otpauthUrl(secret, u.email ?? u.phone ?? u.name) };
   }
 
   async totpEnable(userId: string, code: string) {

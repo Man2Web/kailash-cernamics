@@ -41,7 +41,8 @@ export default function AccountPage() {
           <InfoGrid
             items={[
               { label: "Name", value: user.name },
-              { label: "Email", value: user.email },
+              { label: "Mobile number", value: user.phone ?? "—" },
+              { label: "Email", value: user.email ?? "—" },
               { label: "Role", value: user.role.name },
               { label: "Branches", value: user.branches.map((b) => b.code).join(", ") },
             ]}

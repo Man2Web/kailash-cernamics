@@ -32,5 +32,13 @@ export const phoneSchema = z
   .optional()
   .nullable()
   .or(z.literal(""));
+/** The last 10 digits of a mobile number, so "+91 98765 43210", "098765 43210" and "9876543210" compare equal. */
+export const mobileDigits = (v: string | null | undefined) => (v ?? "").replace(/\D/g, "").slice(-10);
+/** A mobile number someone signs in with: at least 10 digits once spaces, + and - are ignored. */
+export const loginMobileSchema = z
+  .string()
+  .trim()
+  .regex(/^[0-9+\-\s]{10,20}$/, "Enter a 10-digit mobile number")
+  .refine((v) => mobileDigits(v).length === 10, "Enter a 10-digit mobile number");
 export const stateCodeSchema = z.string().regex(/^[0-9]{2}$/, "Two-digit state code");
 export const dateSchema = z.coerce.date();

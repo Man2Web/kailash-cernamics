@@ -18,6 +18,7 @@ import type { AuthUser } from "../../common/context";
 import { ZodPipe } from "../../common/zod.pipe";
 import { paginate, pickFilters, searchWhere } from "../../common/pagination";
 import { stampCreate, stampUpdate } from "../../common/context";
+import { assertMobileFree } from "../../common/login-mobile";
 import { invalidateUserCache } from "../../common/guards";
 import { hashPassword } from "../../auth/auth.service";
 
@@ -75,10 +76,14 @@ export class UsersController {
     const { password, branchIds, ...rest } = body;
     const passwordHash = await hashPassword(password);
     return this.prisma.tx(async (tx) => {
+      await assertMobileFree(tx, rest.phone);
+      // No branch picked (the picker is hidden while there is one branch) means every active branch: a login with no
+      // branch could not open the app at all.
+      const ids = branchIds.length ? branchIds : (await tx.branch.findMany({ where: { deletedAt: null, isActive: true }, select: { id: true } })).map((b) => b.id);
       const user = await tx.user.create({
-        data: { ...rest, defaultBranchId: rest.defaultBranchId ?? branchIds[0] ?? null, passwordHash, ...stampCreate() },
+        data: { ...rest, email: rest.email || null, phone: rest.phone || null, defaultBranchId: rest.defaultBranchId ?? ids[0] ?? null, passwordHash, ...stampCreate() },
       });
-      await this.setBranches(tx, user.id, branchIds);
+      await this.setBranches(tx, user.id, ids);
       const out = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: userSelect });
       await this.audit.log({ entity: "user", entityId: user.id, action: "create", after: out }, tx);
       return out;
@@ -93,9 +98,11 @@ export class UsersController {
     const out = await this.prisma.tx(async (tx) => {
       const before = await tx.user.findFirst({ where: { id, deletedAt: null }, select: userSelect });
       if (!before) throw new NotFoundException();
+      if (rest.phone) await assertMobileFree(tx, rest.phone, id);
       await tx.user.update({ where: { id }, data: { ...rest, ...stampUpdate() } });
       if (branchIds) await this.setBranches(tx, id, branchIds);
       const after = await tx.user.findUniqueOrThrow({ where: { id }, select: userSelect });
+      if (!after.email && !after.phone) throw new BadRequestException("A login needs a mobile number or an email to sign in with.");
       await this.audit.log({ entity: "user", entityId: id, action: "update", before, after }, tx);
       if (rest.isActive === false) await tx.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
       return after;
