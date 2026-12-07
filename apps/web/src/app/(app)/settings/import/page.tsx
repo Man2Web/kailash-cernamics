@@ -21,7 +21,7 @@ interface Preview {
 
 const TEMPLATES = {
   products: [
-    "sku", "name", "brand", "category_type", "series", "size_mm", "finish", "color", "hsn", "gst_rate", "uom_type",
+    "sku", "name", "brand", "category_type", "series", "size", "size_unit", "finish", "color", "hsn", "gst_rate", "uom_type",
     "pcs_per_box", "sqft_per_box", "weight_per_box_kg", "mrp_per_box", "mrp_per_unit", "allow_loose_sale", "image_file",
   ],
   parties: ["name", "type", "segment", "phone", "email", "gstin", "state_code", "city", "billing_address", "credit_limit", "credit_days", "opening_balance"],
@@ -48,8 +48,8 @@ const HELP: Partial<Record<Kind, string>> = {
 };
 const SAMPLE: Record<keyof typeof TEMPLATES, Record<string, string>[]> = {
   products: [
-    { sku: "TL-KJ-6012-CAL", name: "Calacatta Gold Glossy", brand: "Kajaria", category_type: "TILE", series: "Eternity", size_mm: "600x1200", finish: "Glossy", color: "White", hsn: "6907", gst_rate: "18", uom_type: "PIECE_BOX_AREA", pcs_per_box: "2", sqft_per_box: "15.50", weight_per_box_kg: "30", mrp_per_box: "2480", mrp_per_unit: "", allow_loose_sale: "false", image_file: "" },
-    { sku: "SN-HW-WC-ONE", name: "One-piece WC Rimless", brand: "Hindware", category_type: "SANITARY", series: "Elite", size_mm: "", finish: "Glossy", color: "White", hsn: "6910", gst_rate: "18", uom_type: "UNIT", pcs_per_box: "", sqft_per_box: "", weight_per_box_kg: "", mrp_per_box: "", mrp_per_unit: "18500", allow_loose_sale: "false", image_file: "" },
+    { sku: "TL-KJ-6012-CAL", name: "Calacatta Gold Glossy", brand: "Kajaria", category_type: "TILE", series: "Eternity", size: "2x4", size_unit: "ft", finish: "Glossy", color: "White", hsn: "6907", gst_rate: "18", uom_type: "PIECE_BOX_AREA", pcs_per_box: "2", sqft_per_box: "15.50", weight_per_box_kg: "30", mrp_per_box: "2480", mrp_per_unit: "", allow_loose_sale: "false", image_file: "" },
+    { sku: "SN-HW-WC-ONE", name: "One-piece WC Rimless", brand: "Hindware", category_type: "SANITARY", series: "Elite", size: "", size_unit: "", finish: "Glossy", color: "White", hsn: "6910", gst_rate: "18", uom_type: "UNIT", pcs_per_box: "", sqft_per_box: "", weight_per_box_kg: "", mrp_per_box: "", mrp_per_unit: "18500", allow_loose_sale: "false", image_file: "" },
   ],
   parties: [
     { name: "Sri Murugan Constructions", type: "CUSTOMER", segment: "BUILDER", phone: "9842012345", email: "", gstin: "", state_code: "33", city: "Vellore", billing_address: "Coimbatore", credit_limit: "1500000", credit_days: "30", opening_balance: "0" },

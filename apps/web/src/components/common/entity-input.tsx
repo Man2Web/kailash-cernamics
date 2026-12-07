@@ -24,6 +24,16 @@ export interface EntityInputProps<T extends { id: string }> {
   buildNew?: (typed: string) => Record<string, unknown> | null;
   /** Message shown when the typed text can't be used. */
   invalidMessage?: string;
+  /**
+   * Rewrites typed text before searching and matching, so another way of writing a value finds the saved one
+   * (sizes: "2x4" or "600x1200" find "2x4 ft"). Pass a stable function.
+   */
+  normalize?: (typed: string) => string;
+  /**
+   * Also counts a search result as what was typed when its label differs (sizes: "600x1200" in mm is the saved
+   * "2x4 ft"). Checked after an exact label match.
+   */
+  isMatch?: (item: T, typed: string) => boolean;
   getDescription?: (item: T) => React.ReactNode;
   /** Emptying the box clears the value (otherwise it reverts). */
   clearable?: boolean;
@@ -56,9 +66,9 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
   }, [selectedLabel, dirty]);
 
   useEffect(() => {
-    const t = setTimeout(() => setDq(text.trim()), 200);
+    const t = setTimeout(() => setDq(p.normalize ? p.normalize(text.trim()) : text.trim()), 200);
     return () => clearTimeout(t);
-  }, [text]);
+  }, [text, p.normalize]);
 
   const list = useQuery({
     queryKey: [p.endpoint, "suggest", dirty ? dq : "", p.params ?? {}],
@@ -92,8 +102,11 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
     }
     busy.current = true;
     try {
-      const found = await apiGet<{ items: T[] }>(p.endpoint, { ...p.params, q: typed, pageSize: 20 });
-      const exact = found.items.find((i) => p.getLabel(i).trim().toLowerCase() === typed.toLowerCase());
+      const wanted = p.normalize ? p.normalize(typed) : typed;
+      const found = await apiGet<{ items: T[] }>(p.endpoint, { ...p.params, q: wanted, pageSize: 20 });
+      const exact =
+        found.items.find((i) => p.getLabel(i).trim().toLowerCase() === wanted.toLowerCase()) ??
+        (p.isMatch ? found.items.find((i) => p.isMatch!(i, typed)) : undefined);
       if (exact) return pick(exact);
       const body = p.buildNew && can("catalogue.write") ? p.buildNew(typed) : null;
       if (!body) {
