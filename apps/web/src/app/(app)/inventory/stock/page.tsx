@@ -102,7 +102,7 @@ export default function StockPage() {
       <PageHeader title="Stock details" description="Every product's stock. Available = saleable − reserved. Click a product to see its shades, batches and racks." />
 
       <Section className="mb-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
           <FieldShell label="Brand">
             <EntitySelect<{ id: string; name: string }> endpoint="/brands" value={brandId} onChange={(id) => setBrandId(id)} getLabel={(b) => b.name} clearable placeholder="All brands" />
           </FieldShell>

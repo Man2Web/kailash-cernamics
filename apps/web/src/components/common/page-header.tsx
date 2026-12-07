@@ -16,7 +16,7 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("mb-4 flex flex-col gap-3 md:mb-6 md:flex-row md:items-end md:justify-between", className)}>
+    <div className={cn("mb-4 flex flex-col gap-3 md:mb-6 md:flex-row md:flex-wrap md:items-end md:justify-between", className)}>
       <div className="min-w-0">
         {back && (
           <Link href={back.href} className="mb-1 inline-flex items-center gap-0.5 text-[13px] text-tint hover:underline">
@@ -36,8 +36,8 @@ export function Section({ title, actions, children, className }: { title?: React
   return (
     <section className={cn("rounded-xl bg-card p-4 shadow-card md:p-5", className)}>
       {(title || actions) && (
-        <div className="mb-3 flex items-center justify-between gap-2">
-          {title && <h2 className="text-[15px] font-semibold">{title}</h2>}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          {title && <h2 className="min-w-0 text-[15px] font-semibold">{title}</h2>}
           {actions}
         </div>
       )}

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Phone and tablet layout
+- On a phone every list page shows one card per record instead of a sideways-scrolling table: the name (or product) as the heading, the row's actions at the top right, and only the fields that have a value. Tapping a card opens it as before. Search, filters (two per line), column chooser, Excel export and paging all stay; a Sort picker replaces tapping column headings.
+- New quotation on a phone: the room header and the rate / discount row no longer push the page wider than the screen; Remove room shows as a bin icon.
+- Tablet held upright (768–1023 px wide): the menu starts folded so lists get the full width, folds again after picking a page, and ☰ opens it. Turned sideways, the menu is pinned as on a desktop.
+- Page headings no longer cut off when there are several buttons beside them; the buttons move to the next line. The top bar search shows a short "Search…" on phones.
+- Checked every page at phone (375 px) and tablet (768 px) width: nothing runs off the screen. Item-line tables on GRN, PO, sales order and invoice forms still scroll sideways inside their card.
+
 ### Catalogue — separate masters and add options
 - Catalogue menu: Product master, Add product, Size master, Add size, Series master, Add series. Each Add option opens its form straight away and returns to its master after saving. Brands & masters keeps brands, categories, finishes and colours.
 - The menu highlights only the closest match (Add product, not also Product master).

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -27,6 +27,7 @@ import { exportToExcel } from "@/lib/export";
 import { cn } from "@/lib/utils";
 import { EmptyState, ErrorState, LoadingRows } from "./states";
 import { NativeSelect } from "@/components/common/form-fields";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 export interface FilterDef {
   key: string;
@@ -41,10 +42,27 @@ export interface RowAction<T> {
   destructive?: boolean;
 }
 
-/** Column meta: sortKey enables server sort; exportValue/exportHeader control Excel export. */
+/**
+ * Column meta: sortKey enables server sort; exportValue/exportHeader control Excel export.
+ * On phones each row is a card: mobileTitle picks the column shown as its heading (default: a "name" column, else
+ * the first visible one) and mobileHidden leaves a column off the card.
+ */
 export type DataColumn<T> = ColumnDef<T, unknown> & {
-  meta?: { sortKey?: string; exportValue?: (row: T) => unknown; exportHeader?: string; align?: "right" | "center"; className?: string };
+  meta?: {
+    sortKey?: string;
+    exportValue?: (row: T) => unknown;
+    exportHeader?: string;
+    align?: "right" | "center";
+    className?: string;
+    mobileTitle?: boolean;
+    mobileHidden?: boolean;
+  };
 };
+
+/** Filter and sort pickers: natural width on wider screens, two to a line on phones. */
+const FILTER_WRAP = "w-auto max-md:min-w-0 max-md:flex-[1_1_calc(50%-0.25rem)]";
+
+const headerText = <T,>(def: DataColumn<T>) => (typeof def.header === "string" ? def.header : def.meta?.exportHeader ?? "");
 
 interface DataTableProps<T> {
   endpoint: string;
@@ -66,6 +84,28 @@ interface DataTableProps<T> {
   pageSize?: number;
 }
 
+/** One label/value line of a phone card. Hides itself when the value shows nothing ("" or "—"), as on the desktop table. */
+function CardField({ label, children }: { label: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [blank, setBlank] = useState(false);
+  useLayoutEffect(() => {
+    const dd = ref.current?.querySelector("dd");
+    if (!dd) return;
+    const text = (dd.textContent ?? "").trim();
+    setBlank(!dd.querySelector("img,svg,input,button,select") && (text === "" || text === "—" || text === "-"));
+  });
+  return label ? (
+    <div ref={ref} className={cn("flex items-start justify-between gap-3", blank && "hidden")}>
+      <dt className="shrink-0 pt-px text-[12.5px] text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right break-words">{children}</dd>
+    </div>
+  ) : (
+    <div ref={ref} className={cn(blank && "hidden")}>
+      <dd className="min-w-0 break-words">{children}</dd>
+    </div>
+  );
+}
+
 function useDebounced<T>(value: T, ms = 300) {
   const [v, setV] = useState(value);
   useEffect(() => {
@@ -81,6 +121,7 @@ function useDebounced<T>(value: T, ms = 300) {
  */
 export function DataTable<T extends { id: string }>(props: DataTableProps<T>) {
   const router = useRouter();
+  const isMobile = useIsMobile();
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(props.pageSize ?? 25);
@@ -152,6 +193,7 @@ export function DataTable<T extends { id: string }>(props: DataTableProps<T>) {
     getRowId: (r) => r.id,
   });
 
+  const sortable = props.columns.flatMap((c) => (c.meta?.sortKey ? [{ key: c.meta.sortKey, label: headerText(c) || c.meta.sortKey }] : []));
   const total = list.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -190,7 +232,7 @@ export function DataTable<T extends { id: string }>(props: DataTableProps<T>) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {props.filters?.map((f) => (
-            <NativeSelect wrapperClassName="w-auto"
+            <NativeSelect wrapperClassName={FILTER_WRAP}
               key={f.key}
               aria-label={f.label}
               value={filterValues[f.key] ?? ""}
@@ -205,6 +247,25 @@ export function DataTable<T extends { id: string }>(props: DataTableProps<T>) {
               ))}
             </NativeSelect>
           ))}
+          {isMobile && sortable.length > 0 && (
+            // Phones have no column headers to tap: sort from here instead.
+            <NativeSelect
+              wrapperClassName={FILTER_WRAP}
+              aria-label="Sort"
+              value={sort ? `${sort.sort}:${sort.dir}` : ""}
+              onChange={(e) => {
+                const [key, dir] = e.target.value.split(":");
+                setSort(key ? { sort: key, dir: dir as "asc" | "desc" } : props.defaultSort);
+              }}
+              className="h-9 rounded-md bg-fill px-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="">Sort: Default</option>
+              {sortable.flatMap(({ key, label }) => [
+                <option key={`${key}:asc`} value={`${key}:asc`}>{label} ↑</option>,
+                <option key={`${key}:desc`} value={`${key}:desc`}>{label} ↓</option>,
+              ])}
+            </NativeSelect>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="secondary" size="sm" className="h-9" aria-label="Choose columns">
@@ -240,6 +301,51 @@ export function DataTable<T extends { id: string }>(props: DataTableProps<T>) {
         </div>
       ) : total === 0 ? (
         <EmptyState title={props.emptyTitle ?? (dq ? "No matches" : "Nothing here yet")} description={dq ? `Nothing matches "${dq}".` : undefined} action={!dq ? props.emptyAction : undefined} />
+      ) : isMobile ? (
+        // Phones: one card per row, read top to bottom with the page (no sideways scrolling, row menu always in reach).
+        <ul className="divide-y divide-border/60">
+          {table.getRowModel().rows.map((row) => {
+            const cells = row.getVisibleCells();
+            const actions = cells.find((c) => c.column.id === "_actions");
+            const fields = cells.filter((c) => {
+              const def = c.column.columnDef as DataColumn<T>;
+              if (c.column.id === "_actions" || def.meta?.mobileHidden) return false;
+              // an empty value only makes the card longer
+              const v = c.column.accessorFn ? c.getValue() : true;
+              return v !== null && v !== undefined && v !== "";
+            });
+            // Card heading: the column marked mobileTitle, else a Name column, else the first one.
+            const marked = fields.findIndex((c) => (c.column.columnDef as DataColumn<T>).meta?.mobileTitle);
+            const named = fields.findIndex((c) => (c.column.columnDef as { accessorKey?: string }).accessorKey === "name");
+            const [title] = fields.splice(Math.max(0, marked >= 0 ? marked : named), 1);
+            const clickable = !!(props.rowHref || props.onRowClick);
+            return (
+              <li
+                key={row.id}
+                onClick={() => onRow(row.original)}
+                className={cn("px-3 py-3", clickable && "cursor-pointer active:bg-fill/60", list.isFetching && "opacity-70")}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 pt-0.5 text-[15px] font-semibold break-words">{title && flexRender(title.column.columnDef.cell, title.getContext())}</div>
+                  {actions && <div className="-my-1 -mr-1 shrink-0">{flexRender(actions.column.columnDef.cell, actions.getContext())}</div>}
+                </div>
+                {fields.length > 0 && (
+                  <dl className="mt-1.5 space-y-1 text-[13.5px]">
+                    {fields.map((cell) => {
+                      const label = headerText(cell.column.columnDef as DataColumn<T>);
+                      const value = flexRender(cell.column.columnDef.cell, cell.getContext());
+                      return (
+                        <CardField key={cell.id} label={label}>
+                          {value}
+                        </CardField>
+                      );
+                    })}
+                  </dl>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       ) : (
         <div className="max-h-[70vh] overflow-auto">
           <table className="w-full text-[13.5px]">

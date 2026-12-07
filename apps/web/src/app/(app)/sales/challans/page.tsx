@@ -65,7 +65,7 @@ const soldColumns: DataColumn<SoldItem>[] = [
   {
     id: "product",
     header: "Product",
-    meta: { exportValue: (r) => `${r.product.name} (${r.product.sku})` },
+    meta: { mobileTitle: true, exportValue: (r) => `${r.product.name} (${r.product.sku})` },
     cell: ({ row }) => (
       <div>
         <div>{row.original.product.name}</div>

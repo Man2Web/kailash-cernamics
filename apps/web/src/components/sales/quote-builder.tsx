@@ -270,7 +270,7 @@ export function QuoteBuilder({ initial, quoteId, readOnly }: { initial: QuoteVal
             title={
               <Input
                 aria-label="Room name"
-                className="h-8 w-56 font-semibold"
+                className="h-8 w-56 max-w-full font-semibold"
                 value={room.name}
                 onChange={(e) => setRoom(room.key, { name: e.target.value })}
               />
@@ -278,7 +278,7 @@ export function QuoteBuilder({ initial, quoteId, readOnly }: { initial: QuoteVal
             actions={
               !readOnly && (
                 <Button type="button" variant="ghost" size="sm" onClick={() => setV((s) => ({ ...s, rooms: s.rooms.filter((r) => r.key !== room.key) }))}>
-                  <Trash2 className="size-4" /> Remove room
+                  <Trash2 className="size-4" /> <span className="max-sm:sr-only">Remove room</span>
                 </Button>
               )
             }
@@ -355,7 +355,7 @@ export function QuoteBuilder({ initial, quoteId, readOnly }: { initial: QuoteVal
                           </>
                         )}
                       </div>
-                      <div className="flex items-end gap-2">
+                      <div className="flex flex-wrap items-end gap-2">
                         <FieldShell label="Rate">
                           <div className="flex items-center gap-1">
                             <MoneyInput className="w-28" value={a.enteredRatePaise} disabled={readOnly} onChange={(p) => setArea(room.key, a.key, { enteredRatePaise: p })} />
@@ -365,7 +365,7 @@ export function QuoteBuilder({ initial, quoteId, readOnly }: { initial: QuoteVal
                         <FieldShell label="Disc %">
                           <Input inputMode="decimal" className="h-9 w-16 tabular" value={a.discountPct || ""} onChange={(e) => setArea(room.key, a.key, { discountPct: Math.min(100, num(e.target.value)) })} />
                         </FieldShell>
-                        <div className="w-28 pb-2 text-right font-medium tabular">{amt ? formatINR(amt.taxablePaise) : "—"}</div>
+                        <div className="ml-auto w-28 pb-2 text-right font-medium tabular">{amt ? formatINR(amt.taxablePaise) : "—"}</div>
                         {!readOnly && (
                           <Button type="button" variant="ghost" size="icon" className="mb-1 size-8" aria-label="Remove area" onClick={() => setRoom(room.key, { areas: room.areas.filter((x) => x.key !== a.key) })}>
                             <Trash2 className="size-4" />
