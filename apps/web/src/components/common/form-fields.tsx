@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { SUGGEST_LIST, Suggestions } from "@/components/common/suggestions";
 import { cn } from "@/lib/utils";
 import { formatIndian, rupeesToPaise } from "@gc/shared";
 
@@ -196,6 +197,7 @@ export function NativeSelect({ className, wrapperClassName, children, value, onC
   const [dirty, setDirty] = React.useState(false);
   const [open, setOpen] = React.useState(false);
   const [hi, setHi] = React.useState(-1);
+  const listId = React.useId();
   React.useEffect(() => {
     if (!dirty) setText(shown);
   }, [shown, dirty]);
@@ -230,80 +232,89 @@ export function NativeSelect({ className, wrapperClassName, children, value, onC
   };
 
   return (
-    <div className={cn("relative min-w-0", wrapperClassName ?? "w-full")}>
-      <input
-        id={id}
-        name={name}
-        title={title}
-        required={required}
-        role="combobox"
-        aria-expanded={open}
-        aria-invalid={rest["aria-invalid"]}
-        aria-label={rest["aria-label"]}
-        autoComplete="off"
-        disabled={disabled}
-        value={text}
-        placeholder={emptyOpt?.label ?? "Type to search…"}
-        className={cn(
-          "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-2.5 text-[14px] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 aria-invalid:border-destructive",
-          className,
-        )}
-        onChange={(e) => {
-          setText(e.target.value);
-          setDirty(true);
-          setOpen(true);
-          setHi(-1);
-        }}
-        onFocus={(e) => {
-          setOpen(true);
-          e.currentTarget.select();
-        }}
-        onBlur={(e) => {
-          commit();
-          onBlur?.(e as unknown as React.FocusEvent<HTMLSelectElement>);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            setOpen(true);
-            setHi((h) => Math.min(h + 1, items.length - 1));
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            setHi((h) => Math.max(h - 1, 0));
-          } else if (e.key === "Escape") {
-            setOpen(false);
-            setDirty(false);
-            setText(shown);
-          } else if (e.key === "Enter" && open) {
-            if (hi >= 0 && items[hi]) {
-              e.preventDefault();
-              pick(items[hi]!);
-            } else if (dirty) {
-              e.preventDefault();
+    <Suggestions
+      open={open}
+      onClose={() => setOpen(false)}
+      anchor={
+        <div className={cn("relative min-w-0", wrapperClassName ?? "w-full")}>
+          <input
+            id={id}
+            name={name}
+            title={title}
+            required={required}
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-invalid={rest["aria-invalid"]}
+            aria-label={rest["aria-label"]}
+            autoComplete="off"
+            disabled={disabled}
+            value={text}
+            placeholder={emptyOpt?.label ?? "Type to search…"}
+            className={cn(
+              "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-2.5 text-[14px] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 aria-invalid:border-destructive",
+              className,
+            )}
+            onChange={(e) => {
+              setText(e.target.value);
+              setDirty(true);
+              setOpen(true);
+              setHi(-1);
+            }}
+            onFocus={(e) => {
+              setOpen(true);
+              e.currentTarget.select();
+            }}
+            onBlur={(e) => {
               commit();
-            }
-          }
-        }}
-      />
-      {open && (
-        <ul className="absolute z-50 mt-1 max-h-56 w-full min-w-40 overflow-auto rounded-md border bg-popover p-1 text-sm shadow-md">
-          {items.length === 0 && <li className="px-2 py-1.5 text-xs text-muted-foreground">No matches</li>}
-          {items.map((o, i) => (
-            <li
-              key={o.value}
-              onMouseDown={(e) => {
+              onBlur?.(e as unknown as React.FocusEvent<HTMLSelectElement>);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") {
                 e.preventDefault();
-                pick(o);
-              }}
-              onMouseEnter={() => setHi(i)}
-              className={cn("cursor-pointer truncate rounded-sm px-2 py-1.5", (i === hi || o.value === current) && "bg-accent text-accent-foreground")}
-            >
-              {o.label}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+                setOpen(true);
+                setHi((h) => Math.min(h + 1, items.length - 1));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setHi((h) => Math.max(h - 1, 0));
+              } else if (e.key === "Escape") {
+                setOpen(false);
+                setDirty(false);
+                setText(shown);
+              } else if (e.key === "Enter" && open) {
+                if (hi >= 0 && items[hi]) {
+                  e.preventDefault();
+                  pick(items[hi]!);
+                } else if (dirty) {
+                  e.preventDefault();
+                  commit();
+                }
+              }
+            }}
+          />
+        </div>
+      }
+    >
+      <ul id={listId} role="listbox" className={SUGGEST_LIST}>
+        {items.length === 0 && <li className="px-2 py-1.5 text-xs text-muted-foreground">No matches</li>}
+        {items.map((o, i) => (
+          <li
+            key={o.value}
+            role="option"
+            aria-selected={o.value === current}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              pick(o);
+            }}
+            onMouseEnter={() => setHi(i)}
+            className={cn("cursor-pointer truncate rounded-sm px-2 py-1.5", (i === hi || o.value === current) && "bg-accent text-accent-foreground")}
+          >
+            {o.label}
+          </li>
+        ))}
+      </ul>
+    </Suggestions>
   );
 }
 

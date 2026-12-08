@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
+import { SUGGEST_LIST, Suggestions } from "@/components/common/suggestions";
 import { apiGet, apiPost, type Query } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -52,6 +53,7 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
   const [hi, setHi] = useState(-1);
   const [dq, setDq] = useState("");
   const busy = useRef(false);
+  const listId = useId();
 
   const selected = useQuery({
     queryKey: [p.endpoint, "one", p.value],
@@ -128,51 +130,73 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
     }
   }
 
+  const hint =
+    open && dirty && text.trim() && !list.isFetching && items.length === 0
+      ? !p.buildNew
+        ? "No results"
+        : can("catalogue.write")
+          ? `Not in the list — press Enter to save “${text.trim()}” as new`
+          : null
+      : null;
+
   return (
-    <div className="relative">
-      <Input
-        id={p.id}
-        value={text}
-        disabled={p.disabled}
-        autoFocus={p.autoFocus}
-        autoComplete="off"
-        placeholder={p.placeholder ?? (p.buildNew ? "Type to search or add…" : "Type to search…")}
-        className={cn("h-9", p.className)}
-        role="combobox"
-        aria-expanded={open}
-        onChange={(e) => {
-          setText(e.target.value);
-          setDirty(true);
-          setOpen(true);
-          setHi(-1);
-        }}
-        onFocus={(e) => {
-          setOpen(true);
-          e.currentTarget.select();
-        }}
-        onBlur={() => void commit()}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            setOpen(true);
-            setHi((h) => Math.min(h + 1, items.length - 1));
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            setHi((h) => Math.max(h - 1, 0));
-          } else if (e.key === "Escape") {
-            setOpen(false);
-          } else if (e.key === "Enter") {
-            e.preventDefault();
-            if (open && hi >= 0 && items[hi]) pick(items[hi]);
-            else void commit();
-          }
-        }}
-      />
-      {open && items.length > 0 && (
-        <ul className="absolute z-50 mt-1 max-h-56 w-full overflow-auto rounded-md border bg-popover p-1 text-sm shadow-md">
+    <Suggestions
+      open={open && (items.length > 0 || !!hint)}
+      onClose={() => setOpen(false)}
+      // two-line results (name + details) get room to be read even from a narrow grid column
+      className={p.getDescription ? "min-w-[max(var(--radix-popover-trigger-width),min(20rem,calc(100vw-1rem)))]" : undefined}
+      anchor={
+        <div className="relative">
+          <Input
+            id={p.id}
+            value={text}
+            disabled={p.disabled}
+            autoFocus={p.autoFocus}
+            autoComplete="off"
+            placeholder={p.placeholder ?? (p.buildNew ? "Type to search or add…" : "Type to search…")}
+            className={cn("h-9", p.className)}
+            role="combobox"
+            aria-expanded={open && items.length > 0}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            onChange={(e) => {
+              setText(e.target.value);
+              setDirty(true);
+              setOpen(true);
+              setHi(-1);
+            }}
+            onFocus={(e) => {
+              setOpen(true);
+              e.currentTarget.select();
+            }}
+            onBlur={() => void commit()}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setOpen(true);
+                setHi((h) => Math.min(h + 1, items.length - 1));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setHi((h) => Math.max(h - 1, 0));
+              } else if (e.key === "Escape") {
+                setOpen(false);
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                if (open && hi >= 0 && items[hi]) pick(items[hi]);
+                else void commit();
+              }
+            }}
+          />
+        </div>
+      }
+    >
+      {items.length > 0 ? (
+        <ul id={listId} role="listbox" className={SUGGEST_LIST}>
           {items.map((it, i) => (
             <li
               key={it.id}
+              role="option"
+              aria-selected={i === hi}
               // mousedown (not click) so it runs before the input's blur
               onMouseDown={(e) => {
                 e.preventDefault();
@@ -186,15 +210,9 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
             </li>
           ))}
         </ul>
+      ) : (
+        hint && <div className="px-1 py-0.5 text-xs text-muted-foreground">{hint}</div>
       )}
-      {open && dirty && text.trim() && !list.isFetching && items.length === 0 && !p.buildNew && (
-        <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover px-2 py-1.5 text-xs text-muted-foreground shadow-md">No results</div>
-      )}
-      {open && dirty && text.trim() && !list.isFetching && items.length === 0 && !!p.buildNew && can("catalogue.write") && (
-        <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover px-2 py-1.5 text-xs text-muted-foreground shadow-md">
-          Not in the list — press Enter to save “{text.trim()}” as new
-        </div>
-      )}
-    </div>
+    </Suggestions>
   );
 }
