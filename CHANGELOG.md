@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Search lists no longer cut off in line grids
+- The suggestion list under a search box (product, customer, supplier, godown, rack, shade / batch…) now opens in a layer above the page, so it shows in full inside line grids (stock adjustment, transfer, purchase order, GRN, purchase invoice, debit note), cards and dialogs. Before, a grid with only a line or two showed just a sliver of it.
+- The list opens upwards when there's no room below, stays on screen on a phone, and grows to fit long names (e.g. "Shade S1A · KJ26140 · Cal C3 — 53 box available") instead of cutting them at the box's width.
+- Escape inside a dialog now closes only the open list, not the whole dialog.
+
+### Inventory — Opening stock
+- Inventory → Opening stock: type in the stock the shop already had, one godown at a time. Each line: product, rack, shade, caliber, grade, batch no. (optional), boxes + loose pcs and cost per box (only for users who see costs). Enter on the last box adds the next line; Ctrl+S saves; unsaved lines are kept if the page reloads.
+- Saving runs the same checks as the Excel opening stock import and posts through the stock ledger with an audit row. If any line has a problem, nothing is saved and the reason shows on that line (e.g. the same shade was already loaded into that godown).
+- A tile's batch no. may be left blank (old stock often has none): the batch is named from shade and caliber, e.g. S1-C2. This also applies to the Excel import.
+- "Loaded so far" lists every opening stock row with shade, batch, godown / rack, quantity, cost per box and who entered it; search, godown filter, columns and Excel export.
+- Godown missing? The page links to Settings → Branches & godowns, which now opens on the Godowns tab. The Stock ledger can filter by Opening stock, and the go-live checklist points to the new page.
+- Only users who can adjust stock (Super Admin, Branch manager) see the page.
+
 ### Catalogue — sizes in feet or mm
 - Each size is typed and shown in feet ("2x4 ft") or mm ("800x1600 mm"): pick Feet or mm on the size form, then type length and width in that unit. Thickness stays in mm. Sizes are still stored in mm, so stock, boxes and sq ft are unchanged.
 - Sizes already named the old mm way ("600x1200") are renamed once to feet ("2x4 ft"); each rename is in the audit log. A size can be switched to mm later on its edit form, and a name filled in from the size follows it.

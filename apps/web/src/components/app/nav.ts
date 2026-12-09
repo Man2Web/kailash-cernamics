@@ -50,6 +50,7 @@ import {
   Users,
   Wallet,
   Warehouse,
+  ArchiveRestore,
 } from "lucide-react";
 import { type AnyFeatureKey, featureForPage, type PermissionCode } from "@gc/shared";
 
@@ -118,6 +119,7 @@ export const navGroups: NavGroup[] = [
       { href: "/inventory/ledger", label: "Stock ledger", icon: History, perm: "stock.read" },
       { href: "/inventory/transfers", label: "Transfers", icon: Warehouse, perm: "stock.read" },
       { href: "/inventory/adjustments", label: "Adjustments", icon: SlidersHorizontal, perm: "stock.read" },
+      { href: "/inventory/opening", label: "Opening stock", icon: ArchiveRestore, perm: "stock.adjust" },
       { href: "/inventory/breakage", label: "Breakage", icon: PackageX, perm: "stock.read" },
       { href: "/inventory/low-stock", label: "Low & dead stock", icon: Package, perm: "stock.read" },
       { href: "/inventory/lot-finder", label: "Shade lot finder", icon: Search, perm: "stock.read" },
