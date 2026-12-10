@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Section } from "@/components/common/page-header";
 import { FieldShell, MoneyInput, NativeSelect } from "@/components/common/form-fields";
 import { EntitySelect } from "@/components/common/entity-select";
+import { productQuickAdd } from "@/components/quick-add/product";
 import { useDraft, useFormKeys } from "@/hooks/use-form-keys";
 import { api } from "@/lib/api";
 import {
@@ -319,6 +320,7 @@ export function QuoteBuilder({ initial, quoteId, readOnly }: { initial: QuoteVal
                           params={{ uomType: "PIECE_BOX_AREA" }}
                           value={a.productId}
                           disabled={readOnly}
+                          quickAdd={productQuickAdd}
                           onChange={(_id, p) => pickAreaProduct(room.key, a.key, p)}
                           getLabel={productLabel}
                           getDescription={productDescription}

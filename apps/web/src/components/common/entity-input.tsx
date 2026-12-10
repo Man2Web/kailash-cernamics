@@ -3,11 +3,23 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Plus } from "lucide-react";
+import type { PermissionCode } from "@gc/shared";
 import { Input } from "@/components/ui/input";
 import { SUGGEST_LIST, Suggestions } from "@/components/common/suggestions";
 import { apiGet, apiPost, type Query } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
+
+/** "+ New …" at the foot of the suggestions: adds the missing record in place, without leaving the page. */
+export interface QuickAdd {
+  /** what is added, e.g. "customer" */
+  noun: string;
+  /** who may add it (the API checks the same permission) */
+  perm: PermissionCode;
+  /** The form, in its own dialog, started with what was typed. Call done with the saved row (it is then picked), or null to go back. */
+  form: (p: { typed: string; done: (row: { id: string } | null) => void }) => React.ReactNode;
+}
 
 export interface EntityInputProps<T extends { id: string }> {
   /** master endpoint, e.g. "/brands" — supports ?q=&pageSize=, GET /:id and POST */
@@ -38,6 +50,8 @@ export interface EntityInputProps<T extends { id: string }> {
   getDescription?: (item: T) => React.ReactNode;
   /** Emptying the box clears the value (otherwise it reverts). */
   clearable?: boolean;
+  /** Offers "+ New …" in the list to people allowed to add one. */
+  quickAdd?: QuickAdd;
 }
 
 /**
@@ -54,6 +68,12 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
   const [dq, setDq] = useState("");
   const busy = useRef(false);
   const listId = useId();
+  const canAdd = !!p.quickAdd && !p.disabled && can(p.quickAdd.perm);
+  // the text the "+ New …" form started from, while it is open
+  const [adding, setAdding] = useState<string | null>(null);
+  const addingRef = useRef(false);
+  // focus coming back from the form, with the new record picked: don't pop the list open again
+  const quietFocus = useRef(false);
 
   const selected = useQuery({
     queryKey: [p.endpoint, "one", p.value],
@@ -78,6 +98,9 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
     enabled: open,
   });
   const items = list.data?.items ?? [];
+  // the "+ New …" row sits after the results
+  const addAt = items.length;
+  const typedNow = dirty ? text.trim() : "";
 
   function pick(item: T) {
     setDirty(false);
@@ -87,7 +110,26 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
     p.onChange(item.id, item);
   }
 
-  async function commit() {
+  function startAdd(typed: string) {
+    addingRef.current = true;
+    setOpen(false);
+    setHi(-1);
+    setAdding(typed);
+  }
+
+  async function finishAdd(row: { id: string } | null) {
+    setAdding(null);
+    addingRef.current = false;
+    // cancelled: back in the box with what was typed
+    if (!row) return;
+    quietFocus.current = true;
+    // the list's shape of the record (with brand, size…), as picking it from the list would give
+    const full = await apiGet<T>(`${p.endpoint}/${row.id}`).catch(() => row as unknown as T);
+    await qc.invalidateQueries({ queryKey: [p.endpoint] });
+    pick(full);
+  }
+
+  async function commit(fromEnter = false) {
     const typed = text.trim();
     setOpen(false);
     setHi(-1);
@@ -110,9 +152,26 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
         found.items.find((i) => p.getLabel(i).trim().toLowerCase() === wanted.toLowerCase()) ??
         (p.isMatch ? found.items.find((i) => p.isMatch!(i, typed)) : undefined);
       if (exact) return pick(exact);
+      if (canAdd && fromEnter) {
+        // nothing like it: add it; close matches: show them first, with "+ New …" under them
+        if (!found.items.length) startAdd(typed);
+        else {
+          setOpen(true);
+          setHi(0);
+        }
+        return;
+      }
       const body = p.buildNew && can("catalogue.write") ? p.buildNew(typed) : null;
       if (!body) {
-        toast.error(!p.buildNew ? (p.invalidMessage ?? "Pick a value from the list") : can("catalogue.write") ? (p.invalidMessage ?? "That value can't be added here") : "You don't have permission to add new values");
+        toast.error(
+          canAdd
+            ? `Not in the list. Pick “+ New ${p.quickAdd!.noun}” to add it.`
+            : !p.buildNew
+              ? (p.invalidMessage ?? "Pick a value from the list")
+              : can("catalogue.write")
+                ? (p.invalidMessage ?? "That value can't be added here")
+                : "You don't have permission to add new values",
+        );
         setDirty(false);
         setText(selectedLabel);
         return;
@@ -132,16 +191,21 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
 
   const hint =
     open && dirty && text.trim() && !list.isFetching && items.length === 0
-      ? !p.buildNew
-        ? "No results"
-        : can("catalogue.write")
+      ? p.buildNew
+        ? can("catalogue.write")
           ? `Not in the list — press Enter to save “${text.trim()}” as new`
           : null
+        : canAdd
+          ? null // the "+ New …" row says it
+          : p.quickAdd
+            ? `No ${p.quickAdd.noun} found. Ask a manager to add it.`
+            : "No results"
       : null;
 
   return (
+    <>
     <Suggestions
-      open={open && (items.length > 0 || !!hint)}
+      open={open && (items.length > 0 || !!hint || canAdd)}
       onClose={() => setOpen(false)}
       // two-line results (name + details) get room to be read even from a narrow grid column
       className={p.getDescription ? "min-w-[max(var(--radix-popover-trigger-width),min(20rem,calc(100vw-1rem)))]" : undefined}
@@ -166,15 +230,19 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
               setHi(-1);
             }}
             onFocus={(e) => {
-              setOpen(true);
+              if (quietFocus.current) quietFocus.current = false;
+              else setOpen(true);
               e.currentTarget.select();
             }}
-            onBlur={() => void commit()}
+            onBlur={() => {
+              // leaving for the "+ New …" form is not leaving the box
+              if (!addingRef.current) void commit();
+            }}
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") {
                 e.preventDefault();
                 setOpen(true);
-                setHi((h) => Math.min(h + 1, items.length - 1));
+                setHi((h) => Math.min(h + 1, canAdd ? addAt : items.length - 1));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
                 setHi((h) => Math.max(h - 1, 0));
@@ -182,15 +250,18 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
                 setOpen(false);
               } else if (e.key === "Enter") {
                 e.preventDefault();
-                if (open && hi >= 0 && items[hi]) pick(items[hi]);
-                else void commit();
+                if (open && canAdd && hi === addAt) startAdd(typedNow);
+                else if (open && hi >= 0 && items[hi]) pick(items[hi]);
+                // the list already says nothing matches what's typed: no need to ask the server again
+                else if (canAdd && typedNow && dq === typedNow && !list.isFetching && list.isSuccess && items.length === 0) startAdd(typedNow);
+                else void commit(true);
               }
             }}
           />
         </div>
       }
     >
-      {items.length > 0 ? (
+      {items.length > 0 || canAdd ? (
         <ul id={listId} role="listbox" className={SUGGEST_LIST}>
           {items.map((it, i) => (
             <li
@@ -209,10 +280,34 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
               {p.getDescription && <div className="truncate text-[12px] text-muted-foreground">{p.getDescription(it)}</div>}
             </li>
           ))}
+          {canAdd && (
+            <li
+              role="option"
+              aria-selected={hi === addAt}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                startAdd(typedNow);
+              }}
+              onMouseEnter={() => setHi(addAt)}
+              className={cn(
+                "flex cursor-pointer items-center gap-1.5 truncate rounded-sm px-2 py-1.5 font-medium text-primary",
+                items.length > 0 && "mt-1 border-t border-border pt-2",
+                hi === addAt && "bg-accent",
+              )}
+            >
+              <Plus className="size-3.5 shrink-0" />
+              <span className="truncate">
+                New {p.quickAdd!.noun}
+                {typedNow && ` “${typedNow}”`}
+              </span>
+            </li>
+          )}
         </ul>
       ) : (
         hint && <div className="px-1 py-0.5 text-xs text-muted-foreground">{hint}</div>
       )}
     </Suggestions>
+    {adding !== null && p.quickAdd?.form({ typed: adding, done: (row) => void finishAdd(row) })}
+    </>
   );
 }

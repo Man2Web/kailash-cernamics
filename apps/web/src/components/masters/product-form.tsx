@@ -64,19 +64,24 @@ function toForm(p: ProductRow): ProductInput {
   return out;
 }
 
-/** Product create/edit: tile box fields only for PIECE_BOX_AREA; images go to /api/files. */
-export function ProductForm({ product }: { product?: ProductRow }) {
+/**
+ * Product create/edit: tile box fields only for PIECE_BOX_AREA; images go to /api/files.
+ * With onSaved it is the "+ New product" panel of a product box (components/quick-add): it starts from `initial`,
+ * keeps no draft, and hands the saved product back instead of opening its page.
+ */
+export function ProductForm({ product, initial, onSaved, onCancel }: { product?: ProductRow; initial?: Partial<ProductInput>; onSaved?: (row: ProductRow) => void; onCancel?: () => void }) {
   const router = useRouter();
   const { can } = useSession();
   const canWrite = can("catalogue.write");
-  const form = useForm<ProductInput>({ resolver: zodResolver(productSchema) as Resolver<ProductInput>, defaultValues: product ? toForm(product) : EMPTY });
+  const inPanel = !!onSaved;
+  const form = useForm<ProductInput>({ resolver: zodResolver(productSchema) as Resolver<ProductInput>, defaultValues: product ? toForm(product) : { ...EMPTY, ...initial } });
   const values = useWatch({ control: form.control });
-  const draft = useDraft<ProductInput>(product ? null : "product-new", values as ProductInput, !product);
+  const draft = useDraft<ProductInput>(product || inPanel ? null : "product-new", values as ProductInput, !product && !inPanel);
   const [uploading, setUploading] = useState(false);
   useUnsavedGuard(form.formState.isDirty);
 
   useEffect(() => {
-    if (product) return;
+    if (product || inPanel) return;
     const d = draft.load();
     if (d && d.name) {
       form.reset(d);
@@ -119,7 +124,8 @@ export function ProductForm({ product }: { product?: ProductRow }) {
         toast.success("Product saved");
         draft.clear();
         form.reset(toForm(row as ProductRow));
-        if (!product) router.replace(`/catalogue/products/${(row as ProductRow).id}`);
+        if (onSaved) onSaved(row as ProductRow);
+        else if (!product) router.replace(`/catalogue/products/${(row as ProductRow).id}`);
       },
       onError: (e: ApiError) => {
         e.issues?.forEach((i) => form.setError(i.path as never, { message: i.message }));
@@ -294,7 +300,7 @@ export function ProductForm({ product }: { product?: ProductRow }) {
 
       {canWrite && (
         <div className="material-bar sticky bottom-0 -mx-3 flex justify-end gap-2 border-t border-border px-3 py-3 md:-mx-6 md:px-6">
-          <Button type="button" variant="secondary" onClick={() => router.push("/catalogue/products")}>
+          <Button type="button" variant="secondary" onClick={() => (onCancel ? onCancel() : router.push("/catalogue/products"))}>
             Cancel
           </Button>
           <Button type="submit" disabled={save.isPending}>

@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { isTileProduct, ProductPicker, QtyInput, RackSelect, type ProductLite } from "@/components/inventory/pickers";
 import { AddLineButton, RemoveLineButton, useLines } from "@/components/inventory/line-editor";
+import { GodownQuickForm } from "@/components/quick-add/simple";
 import { useDraft, useFormKeys, useUnsavedGuard } from "@/hooks/use-form-keys";
 import { api, ApiError, useApi } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -139,6 +140,8 @@ function EntryForm({ branchId }: { branchId: string }) {
   const showCost = can("cost.read");
   const godowns = useGodowns(branchId);
   const [godownId, setGodownId] = useState("");
+  // "+ New godown": what was typed in the godown box, while its form is open
+  const [addingGodown, setAddingGodown] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const L = useLines<Line>(blank);
@@ -279,6 +282,7 @@ function EntryForm({ branchId }: { branchId: string }) {
                 // racks belong to a godown
                 L.setLines((ls) => ls.map((l) => ({ ...l, rackId: null })));
               }}
+              addNew={can("org.write") ? { noun: "godown", onAdd: setAddingGodown } : undefined}
             >
               <option value="">{godowns.isLoading ? "Loading…" : "Select godown"}</option>
               {list.map((g) => (
@@ -288,20 +292,27 @@ function EntryForm({ branchId }: { branchId: string }) {
                 </option>
               ))}
             </NativeSelect>
+            {addingGodown !== null && (
+              <GodownQuickForm
+                typed={addingGodown}
+                done={async (row) => {
+                  setAddingGodown(null);
+                  if (!row) return;
+                  await qc.invalidateQueries({ queryKey: ["/godowns"] });
+                  setGodownId(row.id);
+                  L.setLines((ls) => ls.map((l) => ({ ...l, rackId: null })));
+                }}
+              />
+            )}
           </FieldShell>
           <div className="self-end pb-2 text-[12.5px] text-muted-foreground md:col-span-2">
             {godowns.isError ? (
               <span className="text-destructive">Couldn't load godowns. Reload the page to try again.</span>
             ) : (
               <>
-                Godown not in the list?{" "}
-                {can("org.write") ? (
-                  <Link href="/settings/branches?tab=godowns" className="font-medium text-primary underline-offset-2 hover:underline">
-                    Add it in Branches &amp; godowns
-                  </Link>
-                ) : (
-                  "Ask the Super Admin to add it."
-                )}{" "}
+                {can("org.write")
+                  ? "Godown, rack or product not in the list? Pick “+ New …” at the bottom of its list."
+                  : "Godown not in the list? Ask the Super Admin to add it."}{" "}
                 Tiles need shade and caliber; leave Batch no. blank if the box has none.
               </>
             )}

@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { SUGGEST_LIST, Suggestions } from "@/components/common/suggestions";
+import { Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatIndian, rupeesToPaise } from "@gc/shared";
 
@@ -187,7 +188,25 @@ function collectOptions(children: React.ReactNode, out: { value: string; label: 
  * Drop-in replacement for <select>: a text box that suggests matching options as you type.
  * Same props (value, onChange(e.target.value), <option> children).
  */
-export function NativeSelect({ className, wrapperClassName, children, value, onChange, onBlur, disabled, id, name, title, required, ...rest }: React.ComponentProps<"select"> & { wrapperClassName?: string }) {
+export function NativeSelect({
+  className,
+  wrapperClassName,
+  children,
+  value,
+  onChange,
+  onBlur,
+  disabled,
+  id,
+  name,
+  title,
+  required,
+  addNew,
+  ...rest
+}: React.ComponentProps<"select"> & {
+  wrapperClassName?: string;
+  /** "+ New …" at the foot of the list; onAdd gets what was typed and opens the caller's form (which then sets the value). */
+  addNew?: { noun: string; onAdd: (typed: string) => void };
+}) {
   const options = collectOptions(children);
   const current = String(value ?? "");
   const emptyOpt = options.find((o) => o.value === "");
@@ -198,6 +217,8 @@ export function NativeSelect({ className, wrapperClassName, children, value, onC
   const [open, setOpen] = React.useState(false);
   const [hi, setHi] = React.useState(-1);
   const listId = React.useId();
+  // leaving the box for the "+ New …" form: don't pick on the way out
+  const adding = React.useRef(false);
   React.useEffect(() => {
     if (!dirty) setText(shown);
   }, [shown, dirty]);
@@ -205,6 +226,14 @@ export function NativeSelect({ className, wrapperClassName, children, value, onC
   const real = options.filter((o) => o.value !== "" && !o.disabled);
   const q = dirty ? text.trim().toLowerCase() : "";
   const items = q ? real.filter((o) => o.label.toLowerCase().includes(q)) : real;
+  const canAdd = !!addNew && !disabled;
+  const addAt = items.length;
+  const startAdd = () => {
+    adding.current = true;
+    setOpen(false);
+    setHi(-1);
+    addNew!.onAdd(dirty ? text.trim() : "");
+  };
 
   const fire = (v: string) => onChange?.({ target: { value: v, name, id }, currentTarget: { value: v, name, id } } as unknown as React.ChangeEvent<HTMLSelectElement>);
   const pick = (o: { value: string; label: string }) => {
@@ -267,14 +296,19 @@ export function NativeSelect({ className, wrapperClassName, children, value, onC
               e.currentTarget.select();
             }}
             onBlur={(e) => {
-              commit();
+              if (adding.current) {
+                // the form sets the value once it saves
+                adding.current = false;
+                setDirty(false);
+                setText(shown);
+              } else commit();
               onBlur?.(e as unknown as React.FocusEvent<HTMLSelectElement>);
             }}
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") {
                 e.preventDefault();
                 setOpen(true);
-                setHi((h) => Math.min(h + 1, items.length - 1));
+                setHi((h) => Math.min(h + 1, canAdd ? addAt : items.length - 1));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
                 setHi((h) => Math.max(h - 1, 0));
@@ -283,9 +317,16 @@ export function NativeSelect({ className, wrapperClassName, children, value, onC
                 setDirty(false);
                 setText(shown);
               } else if (e.key === "Enter" && open) {
-                if (hi >= 0 && items[hi]) {
+                if (canAdd && hi === addAt) {
+                  e.preventDefault();
+                  startAdd();
+                } else if (hi >= 0 && items[hi]) {
                   e.preventDefault();
                   pick(items[hi]!);
+                } else if (dirty && canAdd && q && items.length === 0) {
+                  // typed something that isn't there: add it
+                  e.preventDefault();
+                  startAdd();
                 } else if (dirty) {
                   e.preventDefault();
                   commit();
@@ -297,7 +338,7 @@ export function NativeSelect({ className, wrapperClassName, children, value, onC
       }
     >
       <ul id={listId} role="listbox" className={SUGGEST_LIST}>
-        {items.length === 0 && <li className="px-2 py-1.5 text-xs text-muted-foreground">No matches</li>}
+        {items.length === 0 && !canAdd && <li className="px-2 py-1.5 text-xs text-muted-foreground">No matches</li>}
         {items.map((o, i) => (
           <li
             key={o.value}
@@ -313,6 +354,28 @@ export function NativeSelect({ className, wrapperClassName, children, value, onC
             {o.label}
           </li>
         ))}
+        {canAdd && (
+          <li
+            role="option"
+            aria-selected={hi === addAt}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              startAdd();
+            }}
+            onMouseEnter={() => setHi(addAt)}
+            className={cn(
+              "flex cursor-pointer items-center gap-1.5 truncate rounded-sm px-2 py-1.5 font-medium text-primary",
+              items.length > 0 && "mt-1 border-t border-border pt-2",
+              hi === addAt && "bg-accent",
+            )}
+          >
+            <Plus className="size-3.5 shrink-0" />
+            <span className="truncate">
+              New {addNew!.noun}
+              {dirty && text.trim() && ` “${text.trim()}”`}
+            </span>
+          </li>
+        )}
       </ul>
     </Suggestions>
   );

@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { formatBoxes, formatQty, splitBoxes } from "@gc/shared";
 import { Input } from "@/components/ui/input";
 import { EntitySelect } from "@/components/common/entity-select";
 import { NativeSelect } from "@/components/common/form-fields";
+import { supplierQuickAdd } from "@/components/quick-add/party";
+import { productQuickAdd } from "@/components/quick-add/product";
+import { GodownQuickForm, RackQuickForm } from "@/components/quick-add/simple";
 import { useApi } from "@/lib/api";
+import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 export interface ProductLite {
@@ -24,12 +29,26 @@ export interface ProductLite {
 
 export const isTileProduct = (p?: { uomType: string } | null) => p?.uomType === "PIECE_BOX_AREA";
 
-export function ProductPicker({ value, onChange, className, autoFocus }: { value: string | null | undefined; onChange: (id: string | null, p: ProductLite | null) => void; className?: string; autoFocus?: boolean }) {
+/** Product box; offers "+ New product" to those who may add one, unless canAdd is false (a box that only looks things up). */
+export function ProductPicker({
+  value,
+  onChange,
+  className,
+  autoFocus,
+  canAdd = true,
+}: {
+  value: string | null | undefined;
+  onChange: (id: string | null, p: ProductLite | null) => void;
+  className?: string;
+  autoFocus?: boolean;
+  canAdd?: boolean;
+}) {
   return (
     <EntitySelect<ProductLite>
       endpoint="/products"
       value={value}
       onChange={onChange}
+      quickAdd={canAdd ? productQuickAdd : undefined}
       getLabel={(p) => `${p.sku} · ${p.name}`}
       getDescription={(p) => [p.brand?.name, p.size?.name, p.pcsPerBox ? `${p.pcsPerBox} pcs/box · ${p.sqftPerBox} sq ft/box` : p.unitName].filter(Boolean).join(" · ")}
       placeholder="Search SKU, name or size…"
@@ -46,6 +65,7 @@ export function SupplierPicker({ value, onChange, className }: { value: string |
       params={{ type: "SUPPLIER" }}
       value={value}
       onChange={onChange}
+      quickAdd={supplierQuickAdd}
       getLabel={(p) => p.name}
       getDescription={(p) => [p.gstin, p.phone].filter(Boolean).join(" · ")}
       placeholder="Select supplier…"
@@ -61,37 +81,92 @@ interface Godown {
   isDisplay?: boolean;
 }
 
-/** Godowns of the current branch (small list → native select). */
-export function GodownSelect({ value, onChange, id, className, placeholder = "Select godown" }: { value: string | null | undefined; onChange: (id: string) => void; id?: string; className?: string; placeholder?: string }) {
+/** Godowns of the current branch (small list → native select). The Super Admin can add one in place, unless canAdd is false (a filter). */
+export function GodownSelect({
+  value,
+  onChange,
+  id,
+  className,
+  placeholder = "Select godown",
+  canAdd = true,
+}: {
+  value: string | null | undefined;
+  onChange: (id: string) => void;
+  id?: string;
+  className?: string;
+  placeholder?: string;
+  canAdd?: boolean;
+}) {
+  const { can } = useSession();
+  const qc = useQueryClient();
+  const [adding, setAdding] = useState<string | null>(null);
   const q = useApi<{ items: Godown[] }>("/godowns", { pageSize: 200 });
   const items = q.data?.items ?? [];
   useEffect(() => {
     if (!value && items.length === 1) onChange(items[0].id);
   }, [items, value, onChange]);
   return (
-    <NativeSelect id={id} value={value ?? ""} onChange={(e) => onChange(e.target.value)} className={className}>
-      <option value="">{q.isLoading ? "Loading…" : placeholder}</option>
-      {items.map((g) => (
-        <option key={g.id} value={g.id}>
-          {g.name}
-          {g.isDisplay ? " (showroom)" : ""}
-        </option>
-      ))}
-    </NativeSelect>
+    <>
+      <NativeSelect id={id} value={value ?? ""} onChange={(e) => onChange(e.target.value)} className={className} addNew={canAdd && can("org.write") ? { noun: "godown", onAdd: setAdding } : undefined}>
+        <option value="">{q.isLoading ? "Loading…" : placeholder}</option>
+        {items.map((g) => (
+          <option key={g.id} value={g.id}>
+            {g.name}
+            {g.isDisplay ? " (showroom)" : ""}
+          </option>
+        ))}
+      </NativeSelect>
+      {adding !== null && (
+        <GodownQuickForm
+          typed={adding}
+          done={async (row) => {
+            setAdding(null);
+            if (!row) return;
+            await qc.invalidateQueries({ queryKey: ["/godowns"] });
+            onChange(row.id);
+          }}
+        />
+      )}
+    </>
   );
 }
 
+/** Racks of one godown; the Super Admin can add one in place. */
 export function RackSelect({ godownId, value, onChange, className, emptyLabel = "Any rack" }: { godownId: string | null | undefined; value: string | null | undefined; onChange: (id: string | null) => void; className?: string; emptyLabel?: string }) {
+  const { can } = useSession();
+  const qc = useQueryClient();
+  const [adding, setAdding] = useState<string | null>(null);
   const q = useApi<{ items: { id: string; code: string; name?: string | null }[] }>(godownId ? "/racks" : null, { godownId: godownId ?? undefined, pageSize: 500 });
   return (
-    <NativeSelect value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} className={className} disabled={!godownId} aria-label="Rack">
-      <option value="">{emptyLabel}</option>
-      {q.data?.items.map((r) => (
-        <option key={r.id} value={r.id}>
-          {r.code}
-        </option>
-      ))}
-    </NativeSelect>
+    <>
+      <NativeSelect
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value || null)}
+        className={className}
+        disabled={!godownId}
+        aria-label="Rack"
+        addNew={godownId && can("org.write") ? { noun: "rack", onAdd: setAdding } : undefined}
+      >
+        <option value="">{emptyLabel}</option>
+        {q.data?.items.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.code}
+          </option>
+        ))}
+      </NativeSelect>
+      {adding !== null && godownId && (
+        <RackQuickForm
+          godownId={godownId}
+          typed={adding}
+          done={async (row) => {
+            setAdding(null);
+            if (!row) return;
+            await qc.invalidateQueries({ queryKey: ["/racks"] });
+            onChange(row.id);
+          }}
+        />
+      )}
+    </>
   );
 }
 

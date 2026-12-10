@@ -102,12 +102,12 @@ export default function LabelsPage() {
             )}
             {source === "product" && (
               <FieldShell label="Product">
-                <ProductPicker value={productId} onChange={(id) => setProductId(id)} />
+                <ProductPicker value={productId} onChange={(id) => setProductId(id)} canAdd={false} />
               </FieldShell>
             )}
             {source === "racks" && (
               <FieldShell label="Godown">
-                <GodownSelect value={godownId} onChange={setGodownId} />
+                <GodownSelect value={godownId} onChange={setGodownId} canAdd={false} />
               </FieldShell>
             )}
             <FieldShell label="Copies per label">

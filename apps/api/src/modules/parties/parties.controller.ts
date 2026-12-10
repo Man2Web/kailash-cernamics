@@ -34,13 +34,23 @@ export class PartiesController {
     private readonly credit: CreditService,
   ) {}
 
-  /** type=CUSTOMER also returns BOTH; type=SUPPLIER also returns BOTH. */
+  /**
+   * type=CUSTOMER also returns BOTH; type=SUPPLIER also returns BOTH. A typed phone number matches however the
+   * saved one is spaced ("9876543210" finds "98765 43210"), so a walk-in who came before is found, not added twice.
+   */
   @Get("parties")
   @Perm("party.read")
-  list(@Query(new ZodPipe(listSchema)) q: z.infer<typeof listSchema>) {
+  async list(@Query(new ZodPipe(listSchema)) q: z.infer<typeof listSchema>) {
     const typeWhere = q.type === "CUSTOMER" || q.type === "SUPPLIER" ? { type: { in: [q.type, "BOTH"] as never } } : q.type ? { type: q.type } : {};
+    const search = searchWhere(q.q, ["name", "phone", "gstin", "city"]) as { OR?: unknown[] };
+    const digits = q.q && /^[\d\s+()-]+$/.test(q.q) ? q.q.replace(/\D/g, "") : "";
+    if (digits.length >= 4 && search.OR) {
+      const byPhone = await this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM party WHERE "deletedAt" IS NULL AND regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`} LIMIT 500`;
+      if (byPhone.length) search.OR.push({ id: { in: byPhone.map((r) => r.id) } });
+    }
     return paginate(this.prisma.party, q, {
-      where: { deletedAt: null, ...typeWhere, ...searchWhere(q.q, ["name", "phone", "gstin", "city"]), ...pickFilters(q, ["segment", "isActive", "city"]) },
+      where: { deletedAt: null, ...typeWhere, ...search, ...pickFilters(q, ["segment", "isActive", "city"]) },
       orderBy: { name: "asc" },
     });
   }

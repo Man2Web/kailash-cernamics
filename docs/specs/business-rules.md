@@ -38,6 +38,17 @@ With pcs_per_box = P and sqft_per_box = A:
 - Output: branded PDF with product images; share via WhatsApp link and email.
 - One click converts quote → sales order, keeping prices. Validity days and revision history (Rev 1, 2…).
 
+## Adding missing records in place
+- A missing customer, supplier, site, influencer, product, godown or rack is added from the search box of the
+  document being typed ("+ New …"), not by leaving it. The record goes through its normal create endpoint, so
+  validation, permission and audit log are the same as on its own page.
+- Who may add: customers, sites, influencers — party.write (Super Admin, Branch manager, Sales counter);
+  suppliers — party.write; products — catalogue.write (Super Admin, Branch manager); godowns, racks —
+  org.write (Super Admin).
+- A walk-in customer needs only a name; phone, GSTIN and address are optional. Before saving, the form warns
+  if the phone (last 10 digits) or GSTIN is already saved and offers that customer instead. Phone search
+  ignores spaces and dashes.
+
 ## Pricing, credit and approvals
 - Price comes from the customer's segment price list.
 - Line discount above the user's role limit → approval request to manager (in-app + WhatsApp).
