@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { DataTable } from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
 import { EntitySelect } from "@/components/common/entity-select";
+import { customerQuickAdd } from "@/components/quick-add/party";
 import { FieldShell } from "@/components/common/form-fields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -137,7 +138,7 @@ function IssueDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader><DialogTitle>Issue samples</DialogTitle></DialogHeader>
         <div className="grid gap-3 md:grid-cols-2">
           <FieldShell label="Customer (optional)">
-            <EntitySelect endpoint="/parties" params={{ type: "CUSTOMER" }} value={partyId} onChange={(id, p: any) => { setPartyId(id); if (p) { setName(p.name); setPhone(p.phone ?? ""); } }} getLabel={(p: any) => p.name} getDescription={(p: any) => p.phone} clearable />
+            <EntitySelect endpoint="/parties" params={{ type: "CUSTOMER" }} value={partyId} quickAdd={customerQuickAdd} onChange={(id, p: any) => { setPartyId(id); if (p) { setName(p.name); setPhone(p.phone ?? ""); } }} getLabel={(p: any) => p.name} getDescription={(p: any) => p.phone} clearable />
           </FieldShell>
           <FieldShell label="From godown" required><GodownSelect value={godownId} onChange={setGodownId} /></FieldShell>
           <FieldShell label="Given to (name)"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Architect / walk-in customer" /></FieldShell>

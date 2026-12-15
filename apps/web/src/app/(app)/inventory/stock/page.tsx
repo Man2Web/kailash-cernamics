@@ -127,7 +127,7 @@ export default function StockPage() {
             </NativeSelect>
           </FieldShell>
           <FieldShell label="Warehouse">
-            <GodownSelect value={godownId} onChange={setGodownId} placeholder="All warehouses" />
+            <GodownSelect value={godownId} onChange={setGodownId} placeholder="All warehouses" canAdd={false} />
           </FieldShell>
           <FieldShell label="Stock">
             <NativeSelect value={stock} onChange={(e) => setStock(e.target.value)}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { EntitySelect } from "@/components/common/entity-select";
+import { partyQuickAdd } from "@/components/quick-add/party";
 
 export interface PartyLite {
   id: string;
@@ -20,6 +21,7 @@ export function PartyPicker({ type, value, onChange, autoFocus, id }: { type: "C
       params={{ type }}
       value={value}
       onChange={onChange}
+      quickAdd={partyQuickAdd(type)}
       autoFocus={autoFocus}
       getLabel={(p) => p.name}
       getDescription={(p) => [p.phone, p.city, p.gstin].filter(Boolean).join(" · ")}

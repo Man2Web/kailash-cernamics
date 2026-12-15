@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, AlertTriangle } from "lucide-react";
 import {
   amountInWords,
@@ -22,6 +22,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EntitySelect } from "@/components/common/entity-select";
 import { FieldShell, MoneyInput, NativeSelect } from "@/components/common/form-fields";
+import { customerQuickAdd } from "@/components/quick-add/party";
+import { productQuickAdd } from "@/components/quick-add/product";
+import { influencerQuickAdd, SiteQuickForm } from "@/components/quick-add/simple";
 import { api, apiGet, ApiError, getBranchId, newIdempotencyKey } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -133,6 +136,10 @@ export function CustomerFields({
   disabled?: boolean;
 }) {
   const party = useParty(partyId);
+  const { can } = useSession();
+  const qc = useQueryClient();
+  // "+ New site": what was typed in the site box, while its form is open
+  const [addingSite, setAddingSite] = useState<string | null>(null);
   return (
     <>
       <FieldShell label="Customer" required>
@@ -141,6 +148,7 @@ export function CustomerFields({
           params={{ type: "CUSTOMER" }}
           value={partyId}
           disabled={disabled}
+          quickAdd={customerQuickAdd}
           onChange={(id) => onChange({ partyId: id, siteId: null })}
           getLabel={(p) => p.name}
           getDescription={(p) => [p.phone, p.gstin, stateName(p.stateCode)].filter(Boolean).join(" · ")}
@@ -148,7 +156,13 @@ export function CustomerFields({
         />
       </FieldShell>
       <FieldShell label="Site" hint={party.data && !party.data.sites?.length ? "No sites for this customer" : undefined}>
-        <NativeSelect value={siteId ?? ""} disabled={disabled || !party.data?.sites?.length} onChange={(e) => onChange({ siteId: e.target.value || null })}>
+        <NativeSelect
+          value={siteId ?? ""}
+          // a customer without sites can still get one here (if allowed)
+          disabled={disabled || !partyId || (!party.data?.sites?.length && !can("party.write"))}
+          onChange={(e) => onChange({ siteId: e.target.value || null })}
+          addNew={partyId && can("party.write") ? { noun: "site", onAdd: setAddingSite } : undefined}
+        >
           <option value="">— No site —</option>
           {party.data?.sites?.map((s) => (
             <option key={s.id} value={s.id}>
@@ -156,6 +170,18 @@ export function CustomerFields({
             </option>
           ))}
         </NativeSelect>
+        {addingSite !== null && partyId && (
+          <SiteQuickForm
+            partyId={partyId}
+            typed={addingSite}
+            done={async (row) => {
+              setAddingSite(null);
+              if (!row) return;
+              await qc.invalidateQueries({ queryKey: ["/parties", "one-full", partyId] });
+              onChange({ siteId: row.id });
+            }}
+          />
+        )}
       </FieldShell>
       {influencerId !== undefined && (
         <FieldShell label="Influencer (architect, plumber…)">
@@ -163,6 +189,7 @@ export function CustomerFields({
             endpoint="/influencers"
             value={influencerId}
             disabled={disabled}
+            quickAdd={influencerQuickAdd}
             clearable
             onChange={(id) => onChange({ influencerId: id })}
             getLabel={(i) => `${i.name} (${labelOf(i.type)})`}
@@ -350,6 +377,7 @@ export function LinesEditor({
                     endpoint="/products"
                     value={l.productId}
                     disabled={disabled || !!l.orderLineId}
+                    quickAdd={productQuickAdd}
                     onChange={(_id, item) => pickProduct(l.key, item)}
                     getLabel={productLabel}
                     getDescription={productDescription}

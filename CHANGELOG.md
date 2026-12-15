@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Add a missing customer, product, godown… without leaving the page
+- Every search box for a customer, supplier, product, influencer, customer site, godown or rack now ends its list with "+ New …" (e.g. + New customer "Ravi"). Click it, or press Enter when nothing matches, and a short form opens on top of the page, started with what was typed (a phone number goes into Phone, anything else into Name). Save (Ctrl+S) picks the new record into the box; nothing already typed on the page is lost and the page's own form is not saved.
+- Walk-in customer on a quotation, sales order or invoice: Name, Phone, Segment, City, GSTIN (fills the state), State and Address. If that phone or GSTIN is already saved, the form says "Already saved as …" with a button to use that customer instead. Credit terms stay on the customer's page.
+- Sales documents can also add a customer's site (beside Site) and an influencer; purchase documents (PO, GRN, purchase invoice, debit note, breakage claims, payments) a supplier.
+- Product boxes (sales lines, quote areas, purchase lines, Opening stock, transfers, adjustments, breakage, samples, display boards, price lists) open the full product form in a side panel, since tiles need size, pieces and sq ft per box, HSN and GST.
+- Godown and rack boxes (Opening stock, GRN, transfers, adjustments, counts…) add a godown or rack in place.
+- The option only shows to people allowed to add that record, and the API checks the same permission: customers, sites and influencers — Super Admin, Branch manager, Sales counter; suppliers and products — Super Admin, Branch manager; godowns and racks — Super Admin. Others see "No … found. Ask a manager to add it."
+- Customer search by phone now ignores spaces and dashes: "9876543210" finds a customer saved as "98765 43210" (and the other way round).
+- Boxes that only look things up (Stock details' godown filter, Labels & scan) don't offer "+ New …".
+
 ### Search lists no longer cut off in line grids
 - The suggestion list under a search box (product, customer, supplier, godown, rack, shade / batch…) now opens in a layer above the page, so it shows in full inside line grids (stock adjustment, transfer, purchase order, GRN, purchase invoice, debit note), cards and dialogs. Before, a grid with only a line or two showed just a sliver of it.
 - The list opens upwards when there's no room below, stays on screen on a phone, and grows to fit long names (e.g. "Shade S1A · KJ26140 · Cal C3 — 53 box available") instead of cutting them at the box's width.

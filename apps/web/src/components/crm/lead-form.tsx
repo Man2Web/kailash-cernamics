@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { CRM_LEAD_SOURCES, crmLeadSchema, labelOf, LEAD_STATUSES, type CrmLeadInput } from "@gc/shared";
 import { FieldShell, FormGrid, SelectField, TextareaField, TextField } from "@/components/common/form-fields";
 import { EntitySelect } from "@/components/common/entity-select";
+import { customerQuickAdd } from "@/components/quick-add/party";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, newIdempotencyKey } from "@/lib/api";
@@ -76,7 +77,7 @@ export function LeadForm({ lead, onSaved, onCancel }: { lead?: Lead; onSaved: (i
           name="partyId"
           render={({ field }) => (
             <FieldShell label="Existing customer (optional)">
-              <EntitySelect<{ id: string; name: string; phone?: string }> endpoint="/parties" params={{ type: "CUSTOMER" }} value={field.value} onChange={(id) => field.onChange(id)} getLabel={(p) => p.name} getDescription={(p) => p.phone} clearable />
+              <EntitySelect<{ id: string; name: string; phone?: string }> endpoint="/parties" params={{ type: "CUSTOMER" }} value={field.value} quickAdd={customerQuickAdd} onChange={(id) => field.onChange(id)} getLabel={(p) => p.name} getDescription={(p) => p.phone} clearable />
             </FieldShell>
           )}
         />
