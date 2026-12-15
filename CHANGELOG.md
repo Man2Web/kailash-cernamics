@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### No more browser suggestions of old entries in form boxes
+- Boxes like SKU, product name, customer name, phone or address no longer pop up what was typed in them before (e.g. an old SKU "MANOJ-BH-6733" under a new product's SKU). The app's own search lists are unchanged.
+- Sign-in still works with saved passwords: the login and change-password boxes keep telling the browser what they are, and a new user's password box never fills in your own saved password.
+
 ### Client requirements (December list)
 
 **Purchase**

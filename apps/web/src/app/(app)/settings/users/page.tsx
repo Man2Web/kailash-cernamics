@@ -79,7 +79,7 @@ function UserDialog({ user, onClose }: { user: UserRow | null; onClose: () => vo
             <TextField control={form.control} name="phone" label="Mobile number" type="tel" hint="Signs in with this mobile number" />
             <TextField control={form.control} name="email" label="Email" type="email" hint="Optional when a mobile number is given" />
             <SelectField control={form.control} name="roleId" label="Role" required options={(roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))} />
-            {!user && <TextField control={form.control} name="password" label="Password" type="password" required hint="At least 8 characters" />}
+            {!user && <TextField control={form.control} name="password" label="Password" type="password" autoComplete="new-password" required hint="At least 8 characters" />}
             <SwitchField control={form.control} name="isActive" label="Active" className="self-end" />
           </FormGrid>
           {!onlyBranch && (
@@ -109,6 +109,7 @@ function UserDialog({ user, onClose }: { user: UserRow | null; onClose: () => vo
               <div className="flex gap-2">
                 <input
                   type="password"
+                  autoComplete="new-password"
                   value={pw}
                   onChange={(e) => setPw(e.target.value)}
                   placeholder="New password (min 8)"

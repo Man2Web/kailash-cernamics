@@ -45,7 +45,7 @@ interface BaseProps<T extends FieldValues> {
   placeholder?: string;
 }
 
-export function TextField<T extends FieldValues>(p: BaseProps<T> & { type?: string; autoFocus?: boolean; maxLength?: number }) {
+export function TextField<T extends FieldValues>(p: BaseProps<T> & { type?: string; autoFocus?: boolean; maxLength?: number; autoComplete?: string }) {
   return (
     <Controller
       control={p.control}
@@ -59,6 +59,7 @@ export function TextField<T extends FieldValues>(p: BaseProps<T> & { type?: stri
             placeholder={p.placeholder}
             disabled={p.disabled}
             maxLength={p.maxLength}
+            autoComplete={p.autoComplete}
             aria-invalid={!!fieldState.error}
             {...field}
             value={field.value ?? ""}

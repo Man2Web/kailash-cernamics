@@ -193,7 +193,7 @@ export function EmployeeForm({ employee }: { employee?: EmployeeRow }) {
                     required
                     options={(roles.data?.items ?? []).filter((r) => r.code !== "ATTENDANCE_DISPLAY").map((r) => ({ value: r.id, label: r.name }))}
                   />
-                  <TextField control={form.control} name="password" label="Password" type="password" required hint="At least 8 characters. They can change it after signing in." />
+                  <TextField control={form.control} name="password" label="Password" type="password" autoComplete="new-password" required hint="At least 8 characters. They can change it after signing in." />
                   <TextField control={form.control} name="email" label="Email (optional)" type="email" hint="Only if they also want to sign in with an email." />
                 </FormGrid>
               )}
