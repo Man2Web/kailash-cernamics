@@ -42,6 +42,13 @@ const TONES: Record<string, string> = {
   INACTIVE: "bg-fill text-muted-foreground",
   SUSPENDED: "bg-ios-orange/14 text-ios-orange",
   TERMINATED: "bg-ios-red/12 text-ios-red",
+  // Shipment status (loads from the factory)
+  SHIPMENT_DEPARTED: "bg-ios-blue/12 text-ios-blue",
+  SHIPMENT_IN_TRANSIT: "bg-ios-purple/14 text-ios-purple",
+  SHIPMENT_REACHED_CHENNAI: "bg-ios-orange/14 text-ios-orange",
+  SHIPMENT_REACHED_VELLORE: "bg-ios-teal/14 text-ios-teal",
+  SHIPMENT_RECEIVED: "bg-ios-green/14 text-ios-green",
+  SHIPMENT_CANCELLED: "bg-fill text-muted-foreground line-through",
 };
 
 const LABELS: Record<string, string> = {

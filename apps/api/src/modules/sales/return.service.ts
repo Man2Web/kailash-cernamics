@@ -1,9 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { computeLine, roundToRupee, type SalesReturnInput } from "@gc/shared";
-import { PrismaService } from "../../prisma/prisma.service";
+import { PrismaService, Tx } from "../../prisma/prisma.service";
 import { AuditService } from "../../core/audit.service";
 import { NumberingService } from "../../core/numbering.service";
-import { LedgerService } from "../../core/ledger.service";
+import { LedgerEntry, LedgerService } from "../../core/ledger.service";
 import { TallyQueueService } from "../../core/tally-queue.service";
 import { stampCreate } from "../../common/context";
 import { productInclude } from "./sales.common";
@@ -44,6 +44,27 @@ export class ReturnService {
     const map: Record<string, number> = {};
     for (const r of rows) map[r.invoiceLineId!] = (map[r.invoiceLineId!] ?? 0) + r.qtyPcs;
     return map;
+  }
+
+  /**
+   * Racks an invoice line took its stock from, with how many pieces each can take back: drawn minus what
+   * earlier saleable returns on the same line already put back there. In the order they were drawn.
+   */
+  private async racksToRefill(tx: Tx, invoiceLineId: string, currentReturnId: string) {
+    const drawn = await tx.stockLedger.findMany({
+      where: { refType: "INVOICE", refLineId: invoiceLineId, stockType: "SALEABLE", qtyPcs: { lt: 0 }, rackId: { not: null } },
+      orderBy: { createdAt: "asc" },
+      select: { rackId: true, qtyPcs: true },
+    });
+    if (!drawn.length) return [];
+    const earlierLines = await tx.salesReturnLine.findMany({ where: { invoiceLineId, deletedAt: null, returnId: { not: currentReturnId } }, select: { id: true } });
+    const back = earlierLines.length
+      ? await tx.stockLedger.findMany({ where: { refType: "SALES_RETURN", refLineId: { in: earlierLines.map((l) => l.id) }, stockType: "SALEABLE", rackId: { not: null } }, select: { rackId: true, qtyPcs: true } })
+      : [];
+    const room = new Map<string, number>();
+    for (const d of drawn) room.set(d.rackId!, (room.get(d.rackId!) ?? 0) - d.qtyPcs);
+    for (const b of back) room.set(b.rackId!, (room.get(b.rackId!) ?? 0) - b.qtyPcs);
+    return [...room.entries()].filter(([, n]) => n > 0).map(([rackId, n]) => ({ rackId, room: n }));
   }
 
   async create(branchId: string, input: SalesReturnInput) {
@@ -95,23 +116,22 @@ export class ReturnService {
         },
         include: { lines: true },
       });
-      await this.ledger.post(
-        tx,
-        ret.lines.map((rl) => ({
-          branchId,
-          productId: rl.productId,
-          batchId: rl.batchId,
-          godownId: rl.godownId,
-          qtyPcs: rl.qtyPcs,
-          stockType: rl.toStockType,
-          refType: "SALES_RETURN",
-          refId: ret.id,
-          refLineId: rl.id,
-          ratePaise: rl.ratePaise,
-          note: number,
-          postedAt: date,
-        })),
-      );
+      // Back to the original stock position: same godown and shade lot as the sale, and for good goods the
+      // same rack(s) the invoice took them from (racks already refilled by earlier returns are skipped).
+      const entries: LedgerEntry[] = [];
+      for (const rl of ret.lines) {
+        const base = { branchId, productId: rl.productId, batchId: rl.batchId, godownId: rl.godownId, stockType: rl.toStockType, refType: "SALES_RETURN", refId: ret.id, refLineId: rl.id, ratePaise: rl.ratePaise, note: number, postedAt: date };
+        const racks = rl.toStockType === "SALEABLE" && rl.invoiceLineId ? await this.racksToRefill(tx, rl.invoiceLineId, ret.id) : [];
+        let left = rl.qtyPcs;
+        for (const r of racks) {
+          if (left <= 0) break;
+          const put = Math.min(left, r.room);
+          entries.push({ ...base, rackId: r.rackId, qtyPcs: put });
+          left -= put;
+        }
+        if (left > 0) entries.push({ ...base, rackId: null, qtyPcs: left });
+      }
+      await this.ledger.post(tx, entries);
       const cnNumber = await this.numbering.next(tx, branchId, "CREDIT_NOTE", date);
       const cn = await tx.creditNote.create({
         data: {

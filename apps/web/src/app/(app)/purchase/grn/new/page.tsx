@@ -44,7 +44,9 @@ const formatBoxCount = (n: number) => n.toLocaleString("en-IN", { maximumFractio
 function GrnForm() {
   const router = useRouter();
   const sp = useSearchParams();
+  const shipmentId = sp.get("shipmentId");
   const poId = sp.get("poId");
+  const [shipmentNumber, setShipmentNumber] = useState<string | null>(null);
   const [date, setDate] = useState(toDateInput());
   const [supplierId, setSupplier] = useState<string | null>(null);
   const [supplierInvoiceNo, setInv] = useState("");
@@ -79,6 +81,25 @@ function GrnForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [poId]);
 
+  // Receiving a factory load from Shipment status: supplier, vehicle, LR and items come from the load.
+  useEffect(() => {
+    if (!shipmentId) return;
+    apiGet<any>(`/shipments/${shipmentId}`)
+      .then((s) => {
+        setSupplier(s.supplier.id);
+        setShipmentNumber(s.number);
+        if (s.mode === "ROAD") setTruck(s.vehicleNo ?? "");
+        else setContainer(s.vehicleNo ?? "");
+        setLrNo(s.lrNo ?? "");
+        setInv(s.supplierInvoiceNo ?? "");
+        setInvoiceQty(String(Math.round(s.totalBoxes)));
+        const lines: Line[] = s.lines.map((l: any) => ({ ...blank(), productId: l.productId, product: l.product, qtyPcs: l.qtyPcs, shadeCode: l.shadeCode ?? "" }));
+        if (lines.length) L.setLines(lines.map((l) => ({ ...l, _key: newIdempotencyKey() })));
+      })
+      .catch((e) => toast.error(e.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shipmentId]);
+
   // Changing the default warehouse moves every line that still follows it; a rack only belongs to its own warehouse.
   const setGodown = (id: string) => {
     L.setLines((ls) => ls.map((l) => (!l.godownId || l.godownId === godownId ? { ...l, godownId: null, rackId: id === godownId ? l.rackId : null } : l)));
@@ -101,6 +122,7 @@ function GrnForm() {
     const body = validate(purchaseGrnSchema, {
       supplierId,
       poId,
+      shipmentId,
       godownId,
       date,
       supplierInvoiceNo,
@@ -151,7 +173,7 @@ function GrnForm() {
 
   return (
     <>
-      <PageHeader title="New GRN" description={poNumber ? `Against ${poNumber}` : "Direct receipt (no PO)"} back={{ href: "/purchase/grn", label: "GRN" }} />
+      <PageHeader title="New GRN" description={shipmentNumber ? `Receiving load ${shipmentNumber}${poNumber ? ` · ${poNumber}` : ""}` : poNumber ? `Against ${poNumber}` : "Direct receipt (no PO)"} back={{ href: "/purchase/grn", label: "GRN" }} />
       <form ref={ref} onSubmit={(e) => { e.preventDefault(); save(true); }} className="space-y-4">
         <Section>
           <FormGrid cols={4}>

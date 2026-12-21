@@ -57,13 +57,43 @@ export async function priceFor(db: Db, productId: string, segment: Segment = "RE
   return { priceBasis: basis, pricePaise: Number(product.mrpPaise), source: "MRP" };
 }
 
-/** List filters shared by every sales document: status, party, date range, search by number/party. */
-export function docWhere(q: Record<string, any>, branchId: string, numberField = "number") {
+/** What a sales document has, so the search only asks for relations it can follow. */
+export interface DocShape {
+  /** has line items with a product (search by item) */
+  lines?: boolean;
+  /** has a site (delivery address) relation (search by location) */
+  site?: boolean;
+}
+
+const like = (v: string) => ({ contains: v, mode: "insensitive" as const });
+/** Where a customer is: city, billing or shipping address. */
+const partyLocation = (v: string) => [{ party: { city: like(v) } }, { party: { billingAddress: like(v) } }, { party: { shippingAddress: like(v) } }];
+const lineItem = (v: string) => ({ lines: { some: { deletedAt: null, product: { OR: [{ name: like(v) }, { sku: like(v) }] } } } });
+
+/**
+ * List filters shared by every sales document: status, party, date range, and "any to any" search. The search box
+ * matches the number, customer name, mobile number, location (city / address / site) and item (product name or code);
+ * phone, location, name and item can also be given one by one, and all given filters must match.
+ */
+export function docWhere(q: Record<string, any>, branchId: string, numberField = "number", shape: DocShape = { lines: true }) {
   const where: Record<string, unknown> = { branchId, deletedAt: null };
   if (q.status) where.status = q.status;
   if (q.partyId) where.partyId = q.partyId;
   if (q.from || q.to) where.date = { ...(q.from ? { gte: new Date(q.from) } : {}), ...(q.to ? { lte: new Date(`${q.to}T23:59:59.999+05:30`) } : {}) };
-  Object.assign(where, searchWhere(q.q, [numberField, "party.name"]));
+  const location = (v: string) => [...partyLocation(v), ...(shape.site ? [{ site: { name: like(v) } }, { site: { address: like(v) } }] : [])];
+  if (q.q) {
+    const s = String(q.q).trim();
+    const any: Record<string, unknown>[] = [...(searchWhere(s, [numberField, "party.name", "party.phone"]).OR as Record<string, unknown>[]), ...location(s)];
+    if (shape.lines) any.push(lineItem(s));
+    where.OR = any;
+  }
+  const and: Record<string, unknown>[] = [];
+  // a phone is matched on its digits, so "98400 11122" finds 9840011122
+  if (q.phone) and.push({ party: { phone: like(String(q.phone).replace(/\D/g, "") || String(q.phone)) } });
+  if (q.name) and.push({ party: { name: like(String(q.name)) } });
+  if (q.location) and.push({ OR: location(String(q.location)) });
+  if (q.item && shape.lines) and.push(lineItem(String(q.item)));
+  if (and.length) where.AND = and;
   return where;
 }
 

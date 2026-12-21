@@ -13,6 +13,7 @@ import {
   PurchaseSchemeInput,
   schemeSlabFor,
 } from "@gc/shared";
+import { ShipmentsService } from "./shipments/shipments.service";
 import { PrismaService, Tx } from "../../prisma/prisma.service";
 import { LedgerEntry, LedgerService } from "../../core/ledger.service";
 import { NumberingService } from "../../core/numbering.service";
@@ -38,6 +39,7 @@ export class PurchaseService {
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
     private readonly tally: TallyQueueService,
+    private readonly shipments: ShipmentsService,
   ) {}
 
   private async supplier(db: Tx | PrismaService, id: string) {
@@ -197,6 +199,7 @@ export class PurchaseService {
   private async validateGrn(tx: Tx, branchId: string, input: PurchaseGrnInput) {
     await this.supplier(tx, input.supplierId);
     await godownInBranch(tx, input.godownId, branchId);
+    if (input.shipmentId) await this.shipments.assertReceivable(tx, branchId, input.shipmentId, input.supplierId);
     const checked = new Set([input.godownId]);
     for (const l of input.lines) {
       const godownId = l.godownId || input.godownId;
@@ -219,6 +222,7 @@ export class PurchaseService {
     return {
       supplierId: input.supplierId,
       poId: input.poId ?? null,
+      shipmentId: input.shipmentId ?? null,
       godownId: input.godownId,
       supplierInvoiceNo: input.supplierInvoiceNo ?? null,
       lrNo: input.lrNo || null,
@@ -468,6 +472,7 @@ export class PurchaseService {
       await this.ledger.post(tx, entries);
 
       if (grn.poId) await this.refreshPoStatus(tx, grn.poId);
+      if (grn.shipmentId) await this.shipments.markReceived(tx, grn.shipmentId, grn.number, grn.date);
       const after = await tx.grn.update({ where: { id }, data: { status: "POSTED", totalValuePaise: BigInt(value + charges), ...stampUpdate() } });
       await this.audit.log({ entity: "grn", entityId: id, action: "post", before: grn, after }, tx);
       return after;
@@ -496,6 +501,7 @@ export class PurchaseService {
           if (l.poLineId) await tx.purchaseOrderLine.update({ where: { id: l.poLineId }, data: { receivedPcs: { decrement: l.qtyPcs } } });
         }
         if (grn.poId) await this.refreshPoStatus(tx, grn.poId);
+        if (grn.shipmentId) await this.shipments.reopenAfterGrnCancel(tx, grn.shipmentId, grn.number);
       }
       const after = await tx.grn.update({ where: { id }, data: { status: "CANCELLED", ...stampUpdate() } });
       await this.audit.log({ entity: "grn", entityId: id, action: "cancel", before: grn, after }, tx);

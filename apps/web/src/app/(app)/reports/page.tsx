@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { formatDate, formatIndian, formatINR, labelOf, toDateInput } from "@gc/shared";
 import { PageHeader, Section } from "@/components/common/page-header";
@@ -19,6 +19,20 @@ interface Report {
   columns: { key: string; label: string; type: ColType }[];
   rows: Record<string, unknown>[];
   totals?: Record<string, number>;
+  options?: Record<string, { value: string; label: string }[]>;
+}
+
+const BOX_FILTERS = [
+  { key: "salespersonId", label: "Employee" },
+  { key: "godownId", label: "Warehouse" },
+  { key: "brandId", label: "Brand" },
+] as const;
+type BoxFilter = (typeof BOX_FILTERS)[number]["key"];
+
+/** Start of the Indian financial year (1 April) that `d` falls in, `back` years earlier. */
+function fyStart(d: Date, back = 0) {
+  const y = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1;
+  return toDateInput(new Date(y - back, 3, 1, 12));
 }
 
 function fmt(v: unknown, t: ColType): string {
@@ -34,14 +48,26 @@ export default function ReportsPage() {
   const { branchId, user } = useSession();
   const list = useApi<{ key: string; title: string }[]>("/reports");
   const monthStart = toDateInput(new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12));
-  const [name, setName] = useState("sales-by-brand");
+  const [name, setName] = useState("boxes-by-salesperson");
+  const [extra, setExtra] = useState<Partial<Record<BoxFilter, string>>>({});
+  const isBoxes = name.startsWith("boxes-");
+  const pick = (key: string) => {
+    setName(key);
+    // month-wise and year-wise need more than this month to be useful
+    if (key === "boxes-by-month") setFrom(fyStart(new Date()));
+    if (key === "boxes-by-year") setFrom(fyStart(new Date(), 2));
+  };
   const [from, setFrom] = useState(monthStart);
   const [to, setTo] = useState(toDateInput());
   const [allBranches, setAllBranches] = useState(false);
   useEffect(() => {
     if (list.data && !list.data.find((r) => r.key === name)) setName(list.data[0]?.key ?? name);
   }, [list.data, name]);
-  const q = useApi<Report>(`/reports/${name}`, { from: `${from}T00:00:00+05:30`, to: `${to}T00:00:00+05:30`, branchId: allBranches ? undefined : branchId });
+  const q = useApi<Report>(`/reports/${name}`, { from: `${from}T00:00:00+05:30`, to: `${to}T00:00:00+05:30`, branchId: allBranches ? undefined : branchId, ...(isBoxes ? extra : {}) });
+
+  // keep the filter choices while the report reloads after a filter change
+  const options = useRef<Report["options"]>(undefined);
+  if (q.data?.options) options.current = q.data.options;
 
   const doExport = () => {
     if (!q.data) return;
@@ -54,12 +80,12 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader title="Reports" description="Sales, margin, movers, breakage, schemes, influencers and outstanding. All exportable to Excel." />
+      <PageHeader title="Reports" description="Sales in boxes by employee, day, month, year, warehouse and brand; margin, movers, breakage, schemes, influencers and outstanding. All exportable to Excel." />
       <Section className="mb-4">
         <div className="flex flex-col gap-2 md:flex-row md:items-end">
           <label className="flex flex-1 flex-col gap-1 text-[12px] text-muted-foreground">
             Report
-            <NativeSelect value={name} onChange={(e) => setName(e.target.value)}>
+            <NativeSelect value={name} onChange={(e) => pick(e.target.value)}>
               {(list.data ?? []).map((r) => <option key={r.key} value={r.key}>{r.title}</option>)}
             </NativeSelect>
           </label>
@@ -70,6 +96,19 @@ export default function ReportsPage() {
           )}
           <Button variant="secondary" onClick={doExport} disabled={!q.data?.rows.length}><Download className="size-4" /> Excel</Button>
         </div>
+        {isBoxes && (
+          <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-3">
+            {BOX_FILTERS.map((f) => (
+              <label key={f.key} className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                {f.label}
+                <NativeSelect value={extra[f.key] ?? ""} onChange={(e) => setExtra((x) => ({ ...x, [f.key]: e.target.value || undefined }))}>
+                  <option value="">All</option>
+                  {(options.current?.[f.key] ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </NativeSelect>
+              </label>
+            ))}
+          </div>
+        )}
       </Section>
       <Section title={q.data?.title}>
         {q.isLoading ? (

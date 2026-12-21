@@ -17,15 +17,45 @@ export function istStartOfMonth(d = new Date()) {
   return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - IST);
 }
 
+export interface ReportQuery {
+  from?: Date;
+  to?: Date;
+  branchId?: string;
+  /** narrow the box reports to one employee, warehouse or brand */
+  salespersonId?: string;
+  godownId?: string;
+  brandId?: string;
+}
+
 export type ColType = "text" | "money" | "number" | "pct" | "date";
 export interface ReportResult {
   title: string;
   columns: { key: string; label: string; type: ColType }[];
   rows: Record<string, unknown>[];
   totals?: Record<string, number>;
+  /** choices for the report's own filters (box reports: employees, warehouses, brands) */
+  options?: Record<string, { value: string; label: string }[]>;
 }
 
+/** Sales in boxes, grouped six ways; tiles in boxes from pcs per box, sanitary in units. */
+export const BOX_GROUPS = {
+  "boxes-by-salesperson": "Employee",
+  "boxes-by-day": "Day",
+  "boxes-by-month": "Month",
+  "boxes-by-year": "Year (Apr–Mar)",
+  "boxes-by-warehouse": "Warehouse",
+  "boxes-by-brand": "Brand",
+} as const;
+type BoxReport = keyof typeof BOX_GROUPS;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 export const REPORTS: { key: string; title: string; perm?: "cost.read" }[] = [
+  { key: "boxes-by-salesperson", title: "Sales in boxes · by employee" },
+  { key: "boxes-by-day", title: "Sales in boxes · by day" },
+  { key: "boxes-by-month", title: "Sales in boxes · by month" },
+  { key: "boxes-by-year", title: "Sales in boxes · year-wise" },
+  { key: "boxes-by-warehouse", title: "Sales in boxes · by warehouse" },
+  { key: "boxes-by-brand", title: "Sales in boxes · by brand" },
   { key: "sales-by-brand", title: "Sales by brand" },
   { key: "sales-by-category", title: "Sales by category" },
   { key: "sales-by-salesperson", title: "Sales by salesperson" },
@@ -128,13 +158,15 @@ export class ReportsService {
 
   // ------------------------------------------------------------------ reports
 
-  async run(name: string, user: AuthUser, q: { from?: Date; to?: Date; branchId?: string }): Promise<ReportResult> {
+  async run(name: string, user: AuthUser, q: ReportQuery): Promise<ReportResult> {
     const def = REPORTS.find((r) => r.key === name);
     if (!def) throw new BadRequestException("Unknown report");
     if (def.perm && !user.permissions.has(def.perm)) throw new ForbiddenException("You don't have permission (cost.read)");
     const from = q.from ?? istStartOfMonth();
     const to = q.to ? new Date(q.to.getTime() + 86_400_000 - 1) : new Date();
     const invWhere: Prisma.InvoiceWhereInput = { status: "POSTED", deletedAt: null, date: { gte: from, lte: to }, ...(q.branchId ? { branchId: q.branchId } : {}) };
+
+    if (name in BOX_GROUPS) return this.salesInBoxes(name as BoxReport, invWhere, q);
 
     switch (name) {
       case "sales-by-brand":
@@ -402,6 +434,100 @@ export class ReportsService {
       }
     }
     throw new BadRequestException("Unknown report");
+  }
+
+  /**
+   * Sales in boxes from posted invoices, grouped by employee, day, month, financial year, warehouse or brand.
+   * Tiles count in boxes (pcs ÷ pcs per box, part boxes kept to 2 decimals); sanitary and other unit items in units.
+   */
+  private async salesInBoxes(name: BoxReport, invWhere: Prisma.InvoiceWhereInput, q: ReportQuery): Promise<ReportResult> {
+    const lines = await this.prisma.invoiceLine.findMany({
+      where: {
+        deletedAt: null,
+        invoice: { ...invWhere, ...(q.salespersonId ? { OR: [{ salespersonId: q.salespersonId }, { salespersonId: null, createdBy: q.salespersonId }] } : {}) },
+        ...(q.godownId ? { godownId: q.godownId } : {}),
+        ...(q.brandId ? { product: { brandId: q.brandId } } : {}),
+      },
+      select: {
+        qtyPcs: true,
+        taxablePaise: true,
+        godownId: true,
+        invoice: { select: { id: true, date: true, salespersonId: true, createdBy: true } },
+        product: { select: { uomType: true, pcsPerBox: true, sqftPerBox: true, brandId: true, brand: { select: { name: true } } } },
+      },
+    });
+    const [users, godowns, brands] = await Promise.all([
+      this.prisma.user.findMany({ where: { deletedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+      this.prisma.godown.findMany({ where: { deletedAt: null, ...(invWhere.branchId ? { branchId: invWhere.branchId as string } : {}) }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+      this.prisma.brand.findMany({ where: { deletedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    ]);
+    const nameOf = (list: { id: string; name: string }[], id: string | null | undefined, none: string) => (id ? list.find((x) => x.id === id)?.name ?? none : none);
+
+    const ist = (d: Date) => new Date(d.getTime() + IST);
+    const group = (l: (typeof lines)[number]): { key: string; label: string } => {
+      const d = ist(l.invoice.date);
+      const y = d.getUTCFullYear();
+      const m = d.getUTCMonth();
+      switch (name) {
+        case "boxes-by-salesperson": {
+          // older invoices have no salesperson: count them for the user who billed them
+          const who = l.invoice.salespersonId ?? l.invoice.createdBy;
+          return { key: who ?? "-", label: nameOf(users, who, "Not set") };
+        }
+        case "boxes-by-warehouse":
+          return { key: l.godownId ?? "-", label: nameOf(godowns, l.godownId, "Not set") };
+        case "boxes-by-brand":
+          return { key: l.product.brandId, label: l.product.brand.name };
+        case "boxes-by-day": {
+          const key = `${y}-${String(m + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+          return { key, label: key };
+        }
+        case "boxes-by-month":
+          return { key: `${y}-${String(m + 1).padStart(2, "0")}`, label: `${MONTHS[m]} ${y}` };
+        case "boxes-by-year": {
+          const fy = m >= 3 ? y : y - 1;
+          return { key: String(fy), label: `FY ${fy}-${String((fy + 1) % 100).padStart(2, "0")}` };
+        }
+      }
+    };
+
+    const map = new Map<string, { label: string; invoices: Set<string>; boxes: number; units: number; sqft: number; taxable: number }>();
+    for (const l of lines) {
+      const g = group(l);
+      const m = map.get(g.key) ?? { label: g.label, invoices: new Set<string>(), boxes: 0, units: 0, sqft: 0, taxable: 0 };
+      m.invoices.add(l.invoice.id);
+      if (l.product.uomType === "PIECE_BOX_AREA" && l.product.pcsPerBox) {
+        m.boxes += l.qtyPcs / l.product.pcsPerBox;
+        if (l.product.sqftPerBox) m.sqft += (l.qtyPcs * l.product.sqftPerBox) / l.product.pcsPerBox;
+      } else m.units += l.qtyPcs;
+      m.taxable += n(l.taxablePaise);
+      map.set(g.key, m);
+    }
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    const byTime = name === "boxes-by-day" || name === "boxes-by-month" || name === "boxes-by-year";
+    const rows = [...map.entries()]
+      .sort(([ka, a], [kb, b]) => (byTime ? kb.localeCompare(ka) : b.boxes - a.boxes || b.units - a.units))
+      .map(([key, m]) => ({ name: name === "boxes-by-day" ? key : m.label, invoices: m.invoices.size, boxes: r2(m.boxes), units: m.units, sqft: Math.round(m.sqft * 10) / 10, taxablePaise: m.taxable }));
+    const sum = (k: "boxes" | "units" | "sqft" | "taxablePaise") => rows.reduce((a, r) => a + r[k], 0);
+    return {
+      title: REPORTS.find((r) => r.key === name)!.title,
+      columns: [
+        { key: "name", label: BOX_GROUPS[name], type: name === "boxes-by-day" ? "date" : "text" },
+        { key: "invoices", label: "Invoices", type: "number" },
+        { key: "boxes", label: "Tiles (boxes)", type: "number" },
+        { key: "units", label: "Sanitary & others (units)", type: "number" },
+        { key: "sqft", label: "Sq ft", type: "number" },
+        { key: "taxablePaise", label: "Taxable value", type: "money" },
+      ],
+      rows,
+      // invoices are not summed: one invoice can fall in several rows (brands, warehouses)
+      totals: { boxes: r2(sum("boxes")), units: sum("units"), sqft: Math.round(sum("sqft") * 10) / 10, taxablePaise: sum("taxablePaise") },
+      options: {
+        salespersonId: users.map((u) => ({ value: u.id, label: u.name })),
+        godownId: godowns.map((g) => ({ value: g.id, label: g.name })),
+        brandId: brands.map((b) => ({ value: b.id, label: b.name })),
+      },
+    };
   }
 }
 

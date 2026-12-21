@@ -37,6 +37,10 @@ import { ReturnService } from "./return.service";
 const soldListSchema = listQuerySchema.extend({
   hold: z.enum(SOLD_HOLD_FILTERS).optional(),
   brandId: z.string().optional(),
+  phone: z.string().trim().max(20).optional(),
+  name: z.string().trim().max(100).optional(),
+  location: z.string().trim().max(100).optional(),
+  item: z.string().trim().max(100).optional(),
 });
 
 const dispatchDetailsSchema = listQuerySchema.extend({
@@ -50,6 +54,11 @@ const docListSchema = listQuerySchema.extend({
   from: z.string().optional(),
   to: z.string().optional(),
   syncStatus: z.string().optional(),
+  // "any to any" search: each one narrows the list
+  phone: z.string().trim().max(20).optional(),
+  name: z.string().trim().max(100).optional(),
+  location: z.string().trim().max(100).optional(),
+  item: z.string().trim().max(100).optional(),
 });
 type DocList = z.infer<typeof docListSchema>;
 const party = { select: { id: true, name: true, phone: true } };
@@ -64,8 +73,14 @@ export class QuotationsController {
   @Get()
   @Perm("sales.read")
   list(@Query(new ZodPipe(docListSchema)) q: DocList, @BranchId() branchId: string) {
-    const where: any = docWhere(q, branchId);
-    if (q.q) where.OR.push({ customerName: { contains: q.q, mode: "insensitive" } });
+    // walk-in quotations carry the name and phone on the quotation itself, without a customer record
+    const where: any = docWhere({ ...q, phone: undefined, name: undefined }, branchId);
+    const like = (v: string) => ({ contains: v, mode: "insensitive" as const });
+    if (q.q) where.OR.push({ customerName: like(q.q) }, { customerPhone: like(q.q) });
+    const and: any[] = where.AND ?? [];
+    if (q.phone) and.push({ OR: [{ party: { phone: like(q.phone.replace(/\D/g, "") || q.phone) } }, { customerPhone: like(q.phone.replace(/\D/g, "") || q.phone) }] });
+    if (q.name) and.push({ OR: [{ party: { name: like(q.name) } }, { customerName: like(q.name) }] });
+    if (and.length) where.AND = and;
     return paginate(this.prisma.quotation, q, { where, include: { party }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
   }
 
@@ -123,7 +138,7 @@ export class SalesOrdersController {
   @Get()
   @Perm("sales.read")
   list(@Query(new ZodPipe(docListSchema)) q: DocList, @BranchId() branchId: string) {
-    return paginate(this.prisma.salesOrder, q, { where: docWhere(q, branchId), include: { party }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
+    return paginate(this.prisma.salesOrder, q, { where: docWhere(q, branchId, "number", { lines: true, site: true }), include: { party }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
   }
 
   /** Sold details: reserved stock of confirmed orders with the customer's hold note and days left. */
@@ -192,7 +207,7 @@ export class InvoicesController {
   @Get()
   @Perm("sales.read")
   list(@Query(new ZodPipe(docListSchema)) q: DocList, @BranchId() branchId: string) {
-    const where: any = docWhere(q, branchId);
+    const where: any = docWhere(q, branchId, "number", { lines: true, site: true });
     if (q.syncStatus) where.syncStatus = q.syncStatus;
     return paginate(this.prisma.invoice, q, { where, include: { party }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
   }
@@ -266,6 +281,13 @@ export class DispatchController {
     return this.svc.dispatchDetails(branchId, q);
   }
 
+  /** Dispatch summary: items and boxes per dispatch state, boxes sent per day, customers still waiting. */
+  @Get("challans/dispatch-summary")
+  @Perm("sales.read")
+  dispatchSummary(@Query(new ZodPipe(z.object({ period: z.enum(DISPATCH_PERIODS).optional() }))) q: { period?: (typeof DISPATCH_PERIODS)[number] }, @BranchId() branchId: string) {
+    return this.svc.dispatchSummary(branchId, q);
+  }
+
   @Get("challans/:id")
   @Perm("sales.read")
   get(@Param("id") id: string, @BranchId() branchId: string) {
@@ -331,7 +353,7 @@ export class ReturnsController {
   @Get("credit-notes")
   @Perm("sales.read")
   creditNotes(@Query(new ZodPipe(docListSchema)) q: DocList, @BranchId() branchId: string) {
-    return paginate(this.prisma.creditNote, q, { where: docWhere(q, branchId), include: { party }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
+    return paginate(this.prisma.creditNote, q, { where: docWhere(q, branchId, "number", {}), include: { party }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
   }
 }
 

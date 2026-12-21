@@ -32,6 +32,7 @@ export const FEATURE_PARTS = [
   { key: "purchase.debitnotes", module: "purchase", label: "Debit notes", description: "Returns of goods to suppliers." },
   { key: "purchase.schemes", module: "purchase", label: "Brand schemes", description: "Supplier incentive schemes and their progress." },
   { key: "purchase.claims", module: "purchase", label: "Breakage claims", description: "Claims on suppliers for damaged goods." },
+  { key: "purchase.shipments", module: "purchase", label: "Shipment status", description: "Loads on the way from the factory, so sales can take orders against them." },
   // inventory
   { key: "inventory.stock", module: "inventory", label: "Stock & ledger", description: "Stock by shade and godown, the stock ledger, low and dead stock, lot finder, analysis and reorder." },
   { key: "inventory.transfers", module: "inventory", label: "Transfers", description: "Stock moves between godowns and branches." },
@@ -101,6 +102,7 @@ export const ROUTE_FEATURE: Record<string, AnyFeatureKey> = {
   "debit-notes": "purchase.debitnotes",
   schemes: "purchase.schemes",
   "breakage-claims": "purchase.claims",
+  shipments: "purchase.shipments",
   // inventory
   stock: "inventory.stock",
   batches: "inventory.stock",
@@ -168,6 +170,7 @@ const PAGE_FEATURE: [string, AnyFeatureKey][] = [
   ["/purchase/debit-notes", "purchase.debitnotes"],
   ["/purchase/schemes", "purchase.schemes"],
   ["/purchase/claims", "purchase.claims"],
+  ["/purchase/shipments", "purchase.shipments"],
   ["/purchase", "purchase"],
   ["/inventory/transfers", "inventory.transfers"],
   ["/inventory/adjustments", "inventory.adjustments"],
@@ -184,6 +187,7 @@ const PAGE_FEATURE: [string, AnyFeatureKey][] = [
   ["/accounts/statement", "accounts.outstanding"],
   ["/accounts/cheques", "accounts.cheques"],
   ["/accounts", "accounts"],
+  ["/crm/walk-ins", "crm.leads"],
   ["/crm/leads", "crm.leads"],
   ["/crm/followups", "crm.followups"],
   ["/crm/visits", "crm.visits"],

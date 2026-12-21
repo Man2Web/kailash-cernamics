@@ -1,6 +1,8 @@
 import {
   BarChart3,
   Bell,
+  CalendarDays,
+  Container,
   Boxes,
   Building2,
   CalendarClock,
@@ -10,6 +12,7 @@ import {
   ClipboardList,
   Contact,
   FileText,
+  DoorOpen,
   Footprints,
   Gauge,
   Gift,
@@ -81,6 +84,7 @@ export const navGroups: NavGroup[] = [
   {
     label: "CRM",
     items: [
+      { href: "/crm/walk-ins", label: "Customer walk-ins", icon: DoorOpen, perm: "crm.read" },
       { href: "/crm/leads", label: "Leads", icon: Phone, perm: "crm.read" },
       { href: "/crm/followups", label: "Follow-ups", icon: ListChecks, perm: "crm.read" },
       { href: "/crm/visits", label: "Site visits", icon: MapPin, perm: "crm.read" },
@@ -102,12 +106,13 @@ export const navGroups: NavGroup[] = [
   {
     label: "Purchase",
     items: [
-      { href: "/purchase/orders", label: "Purchase orders", icon: ShoppingCart, perm: "purchase.read" },
       { href: "/purchase/grn", label: "Goods receipt (GRN)", icon: PackageCheck, perm: "purchase.read" },
+      { href: "/purchase/grn-report", label: "GRN date-wise report", icon: CalendarDays, perm: "purchase.read" },
+      { href: "/purchase/orders", label: "Purchase orders", icon: ShoppingCart, perm: "purchase.read" },
+      { href: "/purchase/shipments", label: "Shipment status", icon: Container, perm: "shipment.read" },
       { href: "/purchase/invoices", label: "Purchase invoices", icon: ScrollText, perm: "purchase.read" },
       { href: "/purchase/debit-notes", label: "Debit notes", icon: PackageMinus, perm: "purchase.read" },
       { href: "/purchase/schemes", label: "Brand schemes", icon: Tags, perm: "purchase.read" },
-      { href: "/purchase/claims", label: "Breakage claims", icon: PackageX, perm: "purchase.read" },
       { href: "/parties/suppliers", label: "Suppliers", icon: Store, perm: "party.read" },
     ],
   },
@@ -149,14 +154,14 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
-    label: "Catalogue",
+    label: "Masters",
     items: [
-      { href: "/catalogue/products", label: "Product master", icon: LayoutGrid, perm: "catalogue.read" },
       { href: "/catalogue/products/new", label: "Add product", icon: PackagePlus, perm: "catalogue.write" },
-      { href: "/catalogue/sizes", label: "Size master", icon: Ruler, perm: "catalogue.read" },
+      { href: "/catalogue/products", label: "Product master", icon: LayoutGrid, perm: "catalogue.read" },
       { href: "/catalogue/sizes/new", label: "Add size", icon: CirclePlus, perm: "catalogue.write" },
-      { href: "/catalogue/series", label: "Series master", icon: Layers, perm: "catalogue.read" },
+      { href: "/catalogue/sizes", label: "Size master", icon: Ruler, perm: "catalogue.read" },
       { href: "/catalogue/series/new", label: "Add series", icon: CirclePlus, perm: "catalogue.write" },
+      { href: "/catalogue/series", label: "Series master", icon: Layers, perm: "catalogue.read" },
       { href: "/catalogue/price-lists", label: "Price lists", icon: Tags, perm: "price.read" },
       { href: "/catalogue/masters", label: "Brands & masters", icon: Package, perm: "catalogue.read" },
       { href: "/catalogue/gallery", label: "Image gallery", icon: Images, perm: "catalogue.read" },

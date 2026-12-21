@@ -15,7 +15,7 @@ import { PrismaService, Tx } from "../../prisma/prisma.service";
 import { AuditService } from "../../core/audit.service";
 import { NumberingService } from "../../core/numbering.service";
 import { SettingsService } from "../../core/settings.service";
-import { stampCreate, stampUpdate } from "../../common/context";
+import { ctx, stampCreate, stampUpdate } from "../../common/context";
 import { addDays, loadProducts, normaliseQty, productInclude, resolvePlace, spec } from "./sales.common";
 import { OrderService } from "./order.service";
 
@@ -62,7 +62,7 @@ export class QuotationService {
       const date = input.date ?? new Date();
       const number = await this.numbering.next(tx, branchId, "QUOTATION", date);
       const q = await tx.quotation.create({
-        data: { branchId, number, date, validUntil: date, placeOfSupply: "33", ...stampCreate() },
+        data: { branchId, number, date, validUntil: date, placeOfSupply: "33", salespersonId: ctx().user?.id ?? null, ...stampCreate() },
       });
       await this.write(tx, branchId, q.id, input);
       const after = await tx.quotation.findUniqueOrThrow({ where: { id: q.id }, include: quotationInclude });
@@ -269,7 +269,7 @@ export class QuotationService {
     if (q.revisionNo !== latest) throw new BadRequestException("Revise the latest revision");
     return this.prisma.tx(async (tx) => {
       const created = await tx.quotation.create({
-        data: { branchId, number: q.number, revisionNo: q.revisionNo + 1, parentId: q.id, date: new Date(), validUntil: new Date(), placeOfSupply: q.placeOfSupply, ...stampCreate() },
+        data: { branchId, number: q.number, revisionNo: q.revisionNo + 1, parentId: q.id, date: new Date(), validUntil: new Date(), placeOfSupply: q.placeOfSupply, salespersonId: q.salespersonId ?? ctx().user?.id ?? null, ...stampCreate() },
       });
       await this.write(tx, branchId, created.id, this.toInput(q));
       await tx.quotation.update({ where: { id: q.id }, data: { status: "EXPIRED", ...stampUpdate() } });

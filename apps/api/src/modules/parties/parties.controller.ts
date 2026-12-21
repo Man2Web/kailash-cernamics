@@ -12,6 +12,7 @@ import { stampCreate, stampUpdate } from "../../common/context";
 const listSchema = listQuerySchema.extend({
   type: z.enum(["CUSTOMER", "SUPPLIER", "BOTH"]).optional(),
   segment: z.string().optional(),
+  customerType: z.string().optional(),
   isActive: z.string().optional(),
   city: z.string().optional(),
 });
@@ -50,7 +51,7 @@ export class PartiesController {
       if (byPhone.length) search.OR.push({ id: { in: byPhone.map((r) => r.id) } });
     }
     return paginate(this.prisma.party, q, {
-      where: { deletedAt: null, ...typeWhere, ...search, ...pickFilters(q, ["segment", "isActive", "city"]) },
+      where: { deletedAt: null, ...typeWhere, ...search, ...pickFilters(q, ["segment", "customerType", "isActive", "city"]) },
       orderBy: { name: "asc" },
     });
   }

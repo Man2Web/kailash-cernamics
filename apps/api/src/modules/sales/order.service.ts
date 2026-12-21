@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException, OnModuleInit } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { salesDocTotals, type ListQuery, type Paged, type SalesOrderHoldInput, type SalesOrderInput } from "@gc/shared";
 import { z } from "zod";
 import { salesSplitSchema } from "@gc/shared";
@@ -21,6 +22,24 @@ const istDay = (d: Date) => Math.floor((d.getTime() + IST_OFFSET_MS) / DAY_MS);
 export interface SoldDetailsQuery extends ListQuery {
   hold?: "OVERDUE" | "ON_HOLD" | "NO_HOLD";
   brandId?: string;
+  phone?: string;
+  name?: string;
+  location?: string;
+  item?: string;
+}
+
+/** Sold details "any to any" filters: mobile, customer name, location and item, each narrowing the list. */
+function soldFilters(q: SoldDetailsQuery): Prisma.SalesOrderLineWhereInput[] {
+  const like = (v: string) => ({ contains: v, mode: "insensitive" as const });
+  const and: Prisma.SalesOrderLineWhereInput[] = [];
+  if (q.phone) and.push({ order: { party: { phone: like(q.phone.replace(/\D/g, "") || q.phone) } } });
+  if (q.name) and.push({ order: { party: { name: like(q.name) } } });
+  if (q.location) {
+    const v = like(q.location);
+    and.push({ OR: [{ order: { party: { city: v } } }, { order: { party: { billingAddress: v } } }, { order: { party: { shippingAddress: v } } }, { order: { site: { name: v } } }, { order: { site: { address: v } } }] });
+  }
+  if (q.item) and.push({ product: { OR: [{ name: like(q.item) }, { sku: like(q.item) }] } });
+  return and;
 }
 
 export const orderInclude = {
@@ -91,7 +110,10 @@ export class OrderService implements OnModuleInit {
   async createInTx(tx: Tx, branchId: string, input: OrderIn) {
     const date = input.date ?? new Date();
     const number = await this.numbering.next(tx, branchId, "SALES_ORDER", date);
-    const order = await tx.salesOrder.create({ data: { branchId, number, date, partyId: input.partyId, placeOfSupply: "33", ...stampCreate() } });
+    // the sale belongs to whoever made the quotation, else whoever takes the order
+    const quote = input.quotationId ? await tx.quotation.findUnique({ where: { id: input.quotationId }, select: { salespersonId: true } }) : null;
+    const salespersonId = quote?.salespersonId ?? ctx().user?.id ?? null;
+    const order = await tx.salesOrder.create({ data: { branchId, number, date, partyId: input.partyId, placeOfSupply: "33", salespersonId, ...stampCreate() } });
     await this.write(tx, branchId, order.id, input);
     const after = await tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, include: orderInclude });
     await this.audit.log({ entity: "sales_order", entityId: order.id, action: "create", after }, tx);
@@ -218,11 +240,17 @@ export class OrderService implements OnModuleInit {
                 { order: { party: { name: like } } },
                 { order: { party: { phone: like } } },
                 { order: { customerHoldNote: like } },
+                { order: { party: { city: like } } },
+                { order: { party: { billingAddress: like } } },
+                { order: { party: { shippingAddress: like } } },
+                { order: { site: { name: like } } },
+                { order: { site: { address: like } } },
                 { product: { name: like } },
                 { product: { sku: like } },
               ],
             }
           : {}),
+        AND: soldFilters(q),
       },
       include: {
         order: { select: { id: true, number: true, date: true, customerHoldNote: true, customerHoldDays: true, party: { select: { id: true, name: true, phone: true } } } },

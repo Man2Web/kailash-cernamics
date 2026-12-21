@@ -6,7 +6,7 @@ import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { formatDate, formatINR, labelOf, PARTY_TYPES, partiesPartySchema, SEGMENTS, STATES, stateCodeFromGstin, validateGstin, type PartyInput } from "@gc/shared";
+import { CUSTOMER_TYPE_LABELS, CUSTOMER_TYPES, formatDate, formatINR, labelOf, PARTY_TYPES, partiesPartySchema, SEGMENTS, STATES, stateCodeFromGstin, validateGstin, type PartyInput } from "@gc/shared";
 import { InfoGrid, PageHeader, Section } from "@/components/common/page-header";
 import { FormGrid, MoneyField, NumberField, SelectField, SwitchField, TextField, TextareaField } from "@/components/common/form-fields";
 import { ErrorState, LoadingPage } from "@/components/common/states";
@@ -42,6 +42,7 @@ interface Credit {
 const EMPTY: PartyInput = {
   type: "CUSTOMER",
   segment: "RETAIL",
+  customerType: null,
   name: "",
   phone: "",
   email: "",
@@ -102,6 +103,7 @@ function PartyForm({ party, defaultType }: { party?: Party; defaultType?: string
             <TextField control={form.control} name="name" label="Name" required autoFocus={!party} />
             <SelectField control={form.control} name="type" label="Type" allowEmpty={false} options={PARTY_TYPES.map((t) => ({ value: t, label: t === "BOTH" ? "Customer & supplier" : labelOf(t) }))} />
             <SelectField control={form.control} name="segment" label="Segment (price list)" allowEmpty={false} options={SEGMENTS.filter((s) => s !== "CLEARANCE").map((s) => ({ value: s, label: labelOf(s) }))} />
+            {v.type !== "SUPPLIER" && <SelectField control={form.control} name="customerType" label="Customer type" allowEmpty="— Not set —" options={CUSTOMER_TYPES.map((t) => ({ value: t, label: CUSTOMER_TYPE_LABELS[t] }))} />}
             <TextField control={form.control} name="phone" label="Phone" type="tel" />
             <TextField control={form.control} name="email" label="Email" type="email" />
             <TextField control={form.control} name="city" label="City" />
@@ -236,7 +238,7 @@ export default function PartyPage({ params }: { params: Promise<{ id: string }> 
   const p = q.data;
   return (
     <>
-      <PageHeader title={p.name} description={`${p.type === "BOTH" ? "Customer & supplier" : labelOf(p.type)} · ${labelOf(p.segment)}${p.phone ? ` · ${p.phone}` : ""}`} back={back(p)} />
+      <PageHeader title={p.name} description={`${p.type === "BOTH" ? "Customer & supplier" : labelOf(p.type)}${p.customerType ? ` · ${CUSTOMER_TYPE_LABELS[p.customerType]}` : ""} · ${labelOf(p.segment)}${p.phone ? ` · ${p.phone}` : ""}`} back={back(p)} />
       <div className="space-y-4">
         {p.type !== "SUPPLIER" && <CreditCard partyId={p.id} />}
         <PartyForm key={JSON.stringify(p).length} party={p} />

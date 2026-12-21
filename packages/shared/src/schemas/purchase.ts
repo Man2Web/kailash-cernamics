@@ -1,6 +1,6 @@
 // Zod schemas and landed-cost helper for the purchase module.
 import { z } from "zod";
-import { ALLOCATION_BASES, GRADES, SCHEME_TARGET_TYPES } from "../enums";
+import { ALLOCATION_BASES, GRADES, SCHEME_TARGET_TYPES, SHIPMENT_MANUAL_STATUSES, SHIPMENT_STATUSES, TRANSPORT_MODES } from "../enums";
 
 const paise = z.coerce.number().int().min(0);
 
@@ -56,6 +56,8 @@ export const purchaseGrnSchema = z.object({
   unloadingPaise: paise.default(0),
   otherChargesPaise: paise.default(0),
   allocationBasis: z.enum(ALLOCATION_BASES).optional(),
+  /** the factory load this GRN receives (Shipment status); posting the GRN marks it received */
+  shipmentId: z.string().optional().nullable(),
   notes: z.string().trim().max(1000).optional().nullable(),
   lines: z.array(purchaseGrnLineSchema).min(1, "Add at least one line"),
 });
@@ -183,3 +185,46 @@ export function schemeSlabFor(achieved: number, slabs: { threshold: number; reba
   }
   return { current, next };
 }
+
+// ---- Shipment status: loads on the way from the factory
+export const shipmentLineSchema = z.object({
+  productId: z.string().min(1, "Product is required"),
+  qtyPcs: z.coerce.number().int().positive("Quantity must be more than 0"),
+  shadeCode: z.string().trim().max(30).optional().nullable(),
+  batchNo: z.string().trim().max(40).optional().nullable(),
+});
+
+export const shipmentCreateSchema = z.object({
+  loadedAt: z.coerce.date().optional(),
+  supplierId: z.string().min(1, "Supplier is required"),
+  poId: z.string().optional().nullable(),
+  mode: z.enum(TRANSPORT_MODES, { message: "Pick train, ship or road" }),
+  vehicleNo: z.string().trim().max(40).optional().nullable(),
+  lrNo: z.string().trim().max(40).optional().nullable(),
+  supplierInvoiceNo: z.string().trim().max(60).optional().nullable(),
+  expectedAt: z.coerce.date().optional().nullable(),
+  status: z.enum(SHIPMENT_MANUAL_STATUSES).optional(),
+  notes: z.string().trim().max(1000).optional().nullable(),
+  lines: z.array(shipmentLineSchema).min(1, "Add at least one item loaded"),
+});
+export type ShipmentCreateInput = z.infer<typeof shipmentCreateSchema>;
+
+export const shipmentStatusSchema = z.object({
+  status: z.enum(SHIPMENT_MANUAL_STATUSES),
+  at: z.coerce.date().optional(),
+  note: z.string().trim().max(300).optional().nullable(),
+});
+export type ShipmentStatusInput = z.infer<typeof shipmentStatusSchema>;
+
+export const shipmentCancelSchema = z.object({ reason: z.string().trim().min(1, "Give a reason").max(300) });
+
+export const shipmentListSchema = z.object({
+  status: z.enum([...SHIPMENT_STATUSES, "OPEN"] as const).optional(),
+  mode: z.enum(TRANSPORT_MODES).optional(),
+  supplierId: z.string().optional(),
+});
+
+export const shipmentItemsQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  productId: z.string().optional(),
+});

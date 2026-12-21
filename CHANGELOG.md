@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+### Client requirements (December list)
+
+**Purchase**
+- Purchase → Shipment status: enter a load when it leaves the factory, with supplier, mode (train, ship or road), wagon/vehicle no., LR no., invoice no., expected date and the items and boxes loaded. Move it through Departed factory → In transit → Reached Chennai → Reached Vellore. The list shows the supplier and total boxes. Opening a load shows its items, and "Items on the way" adds up everything still in transit by item, so sales staff can take orders against it. "Receive goods (GRN)" fills the GRN from the load; posting the GRN marks the load Received, and cancelling the GRN reopens it.
+- Purchase → GRN date-wise report: total boxes received per day (expand a day to see its designs) and totals by design, for a period, with an optional supplier filter. Exports to Excel.
+- Purchase menu order now follows the client's list. Breakage claims is no longer in the menu (the page still works), and Catalogue is renamed Masters.
+
+**Sales**
+- Search any to any: every sales list (quotations, orders, invoices, dispatch, returns) and Sold details has Mobile, Location, Customer name and Item boxes that narrow the list together. The main search box also matches mobile, city, address, delivery site and the items on the document. A mobile typed with spaces still matches.
+- Dispatch details opens on a Dispatch summary: items and boxes in each state (tap one to list those items), boxes sent per day with trips and vehicles, and the customers still waiting for goods. "Sold items" is renamed Dispatch status.
+- Returns put good goods back on the racks they were billed from, not as loose stock. Damaged returns go to damaged stock as before.
+
+**CRM**
+- CRM → Customer walk-ins: who visited, when, what they asked for, location, who attended them, quotation status, stage and next follow-up.
+- Follow-ups show "Quotation pending" or "Quotation taken" (with a link to the quotation) and can be filtered by it.
+- Customers have a type: Engineer, Architect, Builder, Contractor, Interior designer, Home owner or Other. It appears on the customer form and quick-add, as a list column and filter, and in the Excel export. Price lists still follow Segment.
+
+**Reports**
+- Sales in boxes by employee, day, month, year (April–March), warehouse and brand. Tiles count in boxes and sanitary items in units, with sq ft and taxable value. Employee, warehouse and brand filters work with any grouping.
+- Quotations, sales orders and invoices now record the salesperson, so sales by employee are filled in. Older invoices count for the user who billed them.
+
+**Upgrade notes**
+- Two migrations: `shipment_status` (new shipment tables, `grn.shipmentId`) and `customer_type` (a nullable column on party).
+- New permissions `shipment.read` and `shipment.write`. The seed grants them to the default roles. Users on custom access need them ticked by hand.
+
 ### Add a missing customer, product, godown… without leaving the page
 - Every search box for a customer, supplier, product, influencer, customer site, godown or rack now ends its list with "+ New …" (e.g. + New customer "Ravi"). Click it, or press Enter when nothing matches, and a short form opens on top of the page, started with what was typed (a phone number goes into Phone, anything else into Name). Save (Ctrl+S) picks the new record into the box; nothing already typed on the page is lost and the page's own form is not saved.
 - Walk-in customer on a quotation, sales order or invoice: Name, Phone, Segment, City, GSTIN (fills the state), State and Address. If that phone or GSTIN is already saved, the form says "Already saved as …" with a button to use that customer instead. Credit terms stay on the customer's page.
