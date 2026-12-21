@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { z } from "zod";
-import { salesChallanSchema, salesDeliverSchema, salesDispatchSchema, weightKg, type DispatchState, type ListQuery, type Paged } from "@gc/shared";
+import { DISPATCH_STATES, salesChallanSchema, salesDeliverSchema, salesDispatchSchema, toDateInput, weightKg, type DispatchState, type ListQuery, type Paged } from "@gc/shared";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuditService } from "../../core/audit.service";
@@ -13,6 +13,12 @@ export interface DispatchDetailsQuery extends ListQuery {
   state?: DispatchState;
   /** invoices of the last N days */
   period?: string;
+}
+
+/** Boxes for a quantity in pieces; sanitary/unit items count one unit as one box. */
+function boxesOf(qtyPcs: number, p: { uomType: string; pcsPerBox: number | null }) {
+  const per = p.uomType === "PIECE_BOX_AREA" && p.pcsPerBox ? p.pcsPerBox : 1;
+  return Math.round((qtyPcs / per) * 100) / 100;
 }
 
 export const challanInclude = {
@@ -119,6 +125,8 @@ export class DispatchService {
         batch: l.batch ? { batchNo: l.batch.batchNo, shadeCode: l.batch.shadeCode } : null,
         qtyPcs: l.qtyPcs,
         qtyText: qtyText(l.qtyPcs, l.product),
+        boxes: boxesOf(l.qtyPcs, l.product),
+        dispatchedBoxes: boxesOf(Math.min(dispatched, l.qtyPcs), l.product),
         dispatchedText: dispatched ? qtyText(Math.min(dispatched, l.qtyPcs), l.product) : null,
         challans: challanRefs,
         vehicle: last?.vehicle?.number ?? null,
@@ -131,6 +139,63 @@ export class DispatchService {
     if (!q.state) return { items: rows, total, page, pageSize };
     const filtered = rows.filter((r) => r.state === q.state);
     return { items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize };
+  }
+
+  /**
+   * Dispatch summary for a period: how many items and boxes are in each dispatch state, boxes sent per day
+   * (by dispatch date) with the vehicles used, and the customers still waiting for goods.
+   */
+  async dispatchSummary(branchId: string, q: { period?: string }) {
+    const period = q.period ?? "30";
+    const all = (await this.dispatchDetails(branchId, { period: period as DispatchDetailsQuery["period"], page: 1, pageSize: 100_000 } as DispatchDetailsQuery)).items as {
+      state: DispatchState;
+      boxes: number;
+      dispatchedBoxes: number;
+      customer: { name: string; phone: string | null };
+      invoiceId: string;
+      dispatchedAt: Date | null;
+      vehicle: string | null;
+    }[];
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    const byState = DISPATCH_STATES.map((state) => {
+      const rows = all.filter((r) => r.state === state);
+      return { state, items: rows.length, boxes: r2(rows.reduce((a, r) => a + r.boxes, 0)) };
+    });
+    const pendingStates: DispatchState[] = ["NOT_DISPATCHED", "READY", "PART_DISPATCHED"];
+    const waiting = new Map<string, { customer: string; phone: string | null; invoices: Set<string>; boxes: number }>();
+    for (const r of all.filter((x) => pendingStates.includes(x.state))) {
+      const k = `${r.customer.name}|${r.customer.phone ?? ""}`;
+      const w = waiting.get(k) ?? { customer: r.customer.name, phone: r.customer.phone, invoices: new Set(), boxes: 0 };
+      w.invoices.add(r.invoiceId);
+      w.boxes += r.boxes - r.dispatchedBoxes;
+      waiting.set(k, w);
+    }
+    // boxes sent per day: from the dispatch records themselves (a challan sent once counts on its dispatch day)
+    const days = Number(period);
+    const since = new Date(Date.now() - days * 86_400_000);
+    const dispatches = await this.prisma.dispatch.findMany({
+      where: { deletedAt: null, status: { not: "CANCELLED" }, dispatchedAt: { gte: since }, challan: { branchId, deletedAt: null, status: { not: "CANCELLED" } } },
+      include: { vehicle: { select: { number: true } }, challan: { select: { id: true, lines: { where: { deletedAt: null }, select: { qtyPcs: true, product: { select: productUnitSelect } } } } } },
+    });
+    const perDay = new Map<string, { date: string; dispatches: number; boxes: number; delivered: number; vehicles: Set<string> }>();
+    for (const d of dispatches) {
+      const date = toDateInput(d.dispatchedAt);
+      const row = perDay.get(date) ?? { date, dispatches: 0, boxes: 0, delivered: 0, vehicles: new Set() };
+      row.dispatches += 1;
+      if (d.deliveredAt) row.delivered += 1;
+      row.boxes += (d.challan?.lines ?? []).reduce((a, l) => a + boxesOf(l.qtyPcs, l.product), 0);
+      if (d.vehicle?.number) row.vehicles.add(d.vehicle.number);
+      perDay.set(date, row);
+    }
+    return {
+      period,
+      byState,
+      totals: { items: all.length, boxes: r2(all.reduce((a, r) => a + r.boxes, 0)), dispatchedBoxes: r2(all.reduce((a, r) => a + r.dispatchedBoxes, 0)) },
+      byDay: [...perDay.values()].sort((a, b) => b.date.localeCompare(a.date)).map((d) => ({ ...d, boxes: r2(d.boxes), vehicles: [...d.vehicles] })),
+      waiting: [...waiting.values()]
+        .map((w) => ({ customer: w.customer, phone: w.phone, invoices: w.invoices.size, boxes: r2(w.boxes) }))
+        .sort((a, b) => b.boxes - a.boxes),
+    };
   }
 
   async get(id: string, branchId?: string) {

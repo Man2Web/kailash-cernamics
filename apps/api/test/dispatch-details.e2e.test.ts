@@ -92,6 +92,24 @@ describe("dispatch details: every item sold with its challan, vehicle and delive
     expect([...new Set(byVehicle.body.items.map((x: any) => x.invoiceId))]).toEqual([ids.b]);
   });
 
+  it("summarises items and boxes per state, boxes sent per day, and who is still waiting", async () => {
+    const r = await owner.get("/api/challans/dispatch-summary?period=30");
+    expect(r.status).toBe(200);
+    expect(Object.fromEntries(r.body.byState.map((s: any) => [s.state, [s.items, s.boxes]]))).toEqual({
+      NOT_DISPATCHED: [1, 2],
+      READY: [1, 1],
+      PART_DISPATCHED: [1, 2],
+      DISPATCHED: [0, 0],
+      DELIVERED: [1, 1],
+    });
+    expect(r.body.totals).toEqual({ items: 4, boxes: 6, dispatchedBoxes: 2 });
+    expect(r.body.byDay).toHaveLength(1);
+    expect(r.body.byDay[0]).toMatchObject({ dispatches: 2, boxes: 2, delivered: 1 });
+    expect(r.body.byDay[0].vehicles.sort()).toEqual(["TN37AB1234", "TN38CD5678"]);
+    // invoices A (2 tile boxes − 1 sent + 2 WCs) and C (1 WC) are still waiting
+    expect(r.body.waiting).toEqual([{ customer: "Lakshmi Builders", phone: "9843099999", invoices: 2, boxes: 4 }]);
+  });
+
   it("follows the challans module switch", async () => {
     const attendance = await loginAs(t.app, "godown@kailashceramics.com");
     expect((await attendance.get("/api/challans/dispatch-details")).status).toBe(200);

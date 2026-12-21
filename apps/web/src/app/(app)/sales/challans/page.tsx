@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { formatDate, type DispatchState } from "@gc/shared";
-import { PageHeader } from "@/components/common/page-header";
+import { formatDate, formatIndian, type DispatchState } from "@gc/shared";
+import { PageHeader, Section } from "@/components/common/page-header";
+import { NativeSelect } from "@/components/common/form-fields";
+import { EmptyState, ErrorState, LoadingRows } from "@/components/common/states";
+import { useApi } from "@/lib/api";
 import { DataTable, type DataColumn } from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
 import { DocTable, NewButton, dateCol, numberCol, partyCol, statusCol, statusFilter, type DocRow } from "@/components/sales/doc-list";
@@ -134,6 +137,92 @@ const PERIODS = [
   { value: "365", label: "Last 12 months" },
 ];
 
+// ---------------------------------------------------------------- dispatch summary
+
+interface Summary {
+  byState: { state: DispatchState; items: number; boxes: number }[];
+  totals: { items: number; boxes: number; dispatchedBoxes: number };
+  byDay: { date: string; dispatches: number; boxes: number; delivered: number; vehicles: string[] }[];
+  waiting: { customer: string; phone: string | null; invoices: number; boxes: number }[];
+}
+const boxes = (n: number) => formatIndian(n, Number.isInteger(n) ? 0 : 2);
+
+/** Items and boxes per dispatch state, boxes sent per day with vehicles, and customers still waiting for goods. */
+function DispatchSummary({ onState }: { onState: (s: DispatchState) => void }) {
+  const [period, setPeriod] = useState("30");
+  const q = useApi<Summary>("/challans/dispatch-summary", { period });
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <NativeSelect aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value)} wrapperClassName="w-48">
+          {PERIODS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+        </NativeSelect>
+        <span className="text-[12.5px] text-muted-foreground">by invoice date; boxes sent per day by dispatch date</span>
+      </div>
+      {q.isLoading ? (
+        <LoadingRows />
+      ) : q.isError || !q.data ? (
+        <ErrorState error={q.error} retry={() => q.refetch()} />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            {q.data.byState.map((s) => (
+              <button key={s.state} type="button" onClick={() => onState(s.state)} className="rounded-xl border border-border bg-card p-3 text-left hover:border-primary" title="Show these items">
+                <StatusBadge status={STATE[s.state].badge} label={STATE[s.state].label} />
+                <div className="mt-2 text-[20px] font-semibold tabular">{boxes(s.boxes)} <span className="text-[12px] font-normal text-muted-foreground">boxes</span></div>
+                <div className="text-[12px] text-muted-foreground">{s.items} item{s.items === 1 ? "" : "s"}</div>
+              </button>
+            ))}
+          </div>
+          <p className="text-[13px] text-muted-foreground tabular">
+            Sold {boxes(q.data.totals.boxes)} boxes in {q.data.totals.items} items; {boxes(q.data.totals.dispatchedBoxes)} boxes sent.
+          </p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Section title="Boxes sent per day">
+              {!q.data.byDay.length ? (
+                <EmptyState title="Nothing dispatched in this period" />
+              ) : (
+                <table className="w-full text-[13px]">
+                  <thead><tr className="border-b border-border text-[12px] text-muted-foreground"><th className="h-8 px-2 text-left font-medium">Date</th><th className="px-2 text-right font-medium">Trips</th><th className="px-2 text-right font-medium">Boxes</th><th className="px-2 text-right font-medium">Delivered</th><th className="px-2 text-left font-medium">Vehicles</th></tr></thead>
+                  <tbody>
+                    {q.data.byDay.map((d) => (
+                      <tr key={d.date} className="border-b border-border/60">
+                        <td className="h-9 px-2 font-medium whitespace-nowrap">{formatDate(d.date)}</td>
+                        <td className="px-2 text-right tabular">{d.dispatches}</td>
+                        <td className="px-2 text-right font-semibold tabular">{boxes(d.boxes)}</td>
+                        <td className="px-2 text-right tabular">{d.delivered}</td>
+                        <td className="px-2 text-[12.5px]">{d.vehicles.join(", ") || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Section>
+            <Section title="Customers waiting for goods">
+              {!q.data.waiting.length ? (
+                <EmptyState title="Everything sold has been sent" />
+              ) : (
+                <table className="w-full text-[13px]">
+                  <thead><tr className="border-b border-border text-[12px] text-muted-foreground"><th className="h-8 px-2 text-left font-medium">Customer</th><th className="px-2 text-right font-medium">Invoices</th><th className="px-2 text-right font-medium">Boxes to send</th></tr></thead>
+                  <tbody>
+                    {q.data.waiting.map((w) => (
+                      <tr key={`${w.customer}|${w.phone}`} className="border-b border-border/60">
+                        <td className="h-9 px-2"><div className="font-medium">{w.customer}</div>{w.phone && <div className="text-[12px] text-muted-foreground">{w.phone}</div>}</td>
+                        <td className="px-2 text-right tabular">{w.invoices}</td>
+                        <td className="px-2 text-right font-semibold tabular">{boxes(w.boxes)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Section>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- challans (second view)
 
 const LABELS = { POSTED: "Ready", COMPLETED: "Delivered" };
@@ -147,7 +236,9 @@ const vehicleCol: DataColumn<DocRow> = {
 
 /** Dispatch details: what was sold, item by item, and where each item is on its way; challans as a second view. */
 export default function DispatchDetailsPage() {
-  const [view, setView] = useState("items");
+  const [view, setView] = useState("summary");
+  // a state card in the summary opens the item list filtered to that state
+  const [stateParam, setStateParam] = useState<DispatchState | undefined>(undefined);
   return (
     <>
       <PageHeader
@@ -157,12 +248,24 @@ export default function DispatchDetailsPage() {
       />
       <Tabs value={view} onValueChange={setView}>
         <TabsList className="mb-3">
-          <TabsTrigger value="items">Sold items</TabsTrigger>
+          <TabsTrigger value="summary">Dispatch summary</TabsTrigger>
+          <TabsTrigger value="items">Dispatch status</TabsTrigger>
           <TabsTrigger value="challans">Challans</TabsTrigger>
         </TabsList>
+        <TabsContent value="summary">
+          <DispatchSummary onState={(s) => { setStateParam(s); setView("items"); }} />
+        </TabsContent>
         <TabsContent value="items">
+          {stateParam && (
+            <div className="mb-2 flex items-center gap-2 text-[13px]">
+              Showing <StatusBadge status={STATE[stateParam].badge} label={STATE[stateParam].label} /> only
+              <button type="button" className="text-primary hover:underline" onClick={() => setStateParam(undefined)}>Show all</button>
+            </div>
+          )}
           <DataTable<SoldItem>
+            key={stateParam ?? "all"}
             endpoint="/challans/dispatch-details"
+            params={stateParam ? { state: stateParam } : undefined}
             columns={soldColumns}
             searchPlaceholder="Search customer, phone, invoice, product, challan or vehicle…"
             filters={[

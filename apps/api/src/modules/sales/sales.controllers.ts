@@ -281,6 +281,13 @@ export class DispatchController {
     return this.svc.dispatchDetails(branchId, q);
   }
 
+  /** Dispatch summary: items and boxes per dispatch state, boxes sent per day, customers still waiting. */
+  @Get("challans/dispatch-summary")
+  @Perm("sales.read")
+  dispatchSummary(@Query(new ZodPipe(z.object({ period: z.enum(DISPATCH_PERIODS).optional() }))) q: { period?: (typeof DISPATCH_PERIODS)[number] }, @BranchId() branchId: string) {
+    return this.svc.dispatchSummary(branchId, q);
+  }
+
   @Get("challans/:id")
   @Perm("sales.read")
   get(@Param("id") id: string, @BranchId() branchId: string) {
