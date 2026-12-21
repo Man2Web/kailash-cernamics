@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { z } from "zod";
-import { addDays, crmFollowupCreateSchema, crmFollowupDoneSchema, crmLeadSchema, CrmLeadInput, crmSiteVisitSchema, listQuerySchema } from "@gc/shared";
+import { addDays, crmFollowupCreateSchema, crmFollowupDoneSchema, crmLeadSchema, CrmLeadInput, crmSiteVisitSchema, listQuerySchema, type LeadStatus } from "@gc/shared";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuditService } from "../../core/audit.service";
 import { NumberingService } from "../../core/numbering.service";
@@ -19,7 +20,18 @@ export function istDayStart(d = new Date()): Date {
 }
 
 const leadList = listQuerySchema.extend({ status: z.string().optional(), source: z.string().optional(), assignedToId: z.string().optional(), mine: z.string().optional() });
-const followList = listQuerySchema.extend({ when: z.enum(["today", "overdue", "upcoming", "done", "all"]).default("today"), leadId: z.string().optional(), mine: z.string().optional() });
+const followList = listQuerySchema.extend({
+  when: z.enum(["today", "overdue", "upcoming", "done", "all"]).default("today"),
+  leadId: z.string().optional(),
+  mine: z.string().optional(),
+  /** TAKEN: the customer has a quotation (made from the lead, or the lead is quoted/won). PENDING: still to give one. */
+  quote: z.enum(["PENDING", "TAKEN"]).optional(),
+});
+/** Lead filter for "quotation taken" vs "quotation pending" (lost leads are neither). */
+const QUOTE_TAKEN = { OR: [{ quotationId: { not: null } }, { status: { in: ["QUOTED", "WON"] as LeadStatus[] } }] };
+const QUOTE_PENDING = { quotationId: null, status: { in: ["NEW", "CONTACTED", "QUALIFIED"] as LeadStatus[] } };
+const quoteStatusOf = (l: { quotationId: string | null; status: string }) =>
+  l.quotationId || l.status === "QUOTED" || l.status === "WON" ? "TAKEN" : l.status === "LOST" ? null : "PENDING";
 const visitList = listQuerySchema.extend({ leadId: z.string().optional(), partyId: z.string().optional() });
 
 @Controller()
@@ -149,7 +161,7 @@ export class CrmController {
   // ---- follow-ups
   @Get("followups")
   @Perm("crm.read")
-  followups(@Query(new ZodPipe(followList)) q: z.infer<typeof followList>, @BranchId() branchId: string, @CurrentUser() user: AuthUser) {
+  async followups(@Query(new ZodPipe(followList)) q: z.infer<typeof followList>, @BranchId() branchId: string, @CurrentUser() user: AuthUser) {
     const start = istDayStart();
     const end = addDays(start, 1);
     const when =
@@ -162,18 +174,27 @@ export class CrmController {
             : q.when === "done"
               ? { doneAt: { not: null } }
               : {};
-    return paginate(this.prisma.followup, q, {
+    const leadAnd: Prisma.LeadWhereInput[] = [];
+    if (q.q) leadAnd.push({ OR: [{ name: { contains: q.q, mode: "insensitive" } }, { phone: { contains: q.q } }] });
+    if (q.quote === "TAKEN") leadAnd.push(QUOTE_TAKEN);
+    if (q.quote === "PENDING") leadAnd.push(QUOTE_PENDING);
+    const page = await paginate<{ lead: { quotationId: string | null; status: string } }>(this.prisma.followup, q, {
       where: {
         deletedAt: null,
-        lead: { branchId, deletedAt: null },
+        lead: { branchId, deletedAt: null, ...(leadAnd.length ? { AND: leadAnd } : {}) },
         ...when,
         ...pickFilters(q, ["leadId"]),
         ...(q.mine === "true" ? { userId: user.id } : {}),
-        ...(q.q ? { lead: { branchId, deletedAt: null, OR: [{ name: { contains: q.q, mode: "insensitive" } }, { phone: { contains: q.q } }] } } : {}),
       },
-      include: { lead: { select: { id: true, name: true, phone: true, status: true, requirement: true } } },
+      include: { lead: { select: { id: true, name: true, phone: true, status: true, requirement: true, quotationId: true } } },
       orderBy: { dueAt: q.when === "done" ? "desc" : "asc" },
     });
+    const quoteIds = [...new Set(page.items.map((f) => f.lead.quotationId).filter((x): x is string => !!x))];
+    const quotes = quoteIds.length ? await this.prisma.quotation.findMany({ where: { id: { in: quoteIds } }, select: { id: true, number: true } }) : [];
+    return {
+      ...page,
+      items: page.items.map((f) => ({ ...f, quoteStatus: quoteStatusOf(f.lead), quotation: quotes.find((x) => x.id === f.lead.quotationId) ?? null })),
+    };
   }
 
   @Post("followups")

@@ -879,10 +879,23 @@ model BreakageEntry {
 
 // ---------------------------------------------------------------- parties
 
+/// Who a customer is, for CRM; the price list still follows Segment.
+enum CustomerType {
+  ENGINEER
+  ARCHITECT
+  BUILDER
+  CONTRACTOR
+  INTERIOR_DESIGNER
+  HOME_OWNER
+  OTHER
+}
+
 model Party {
   id                     String                  @id @default(uuid())
   type                   PartyType
   segment                Segment                 @default(RETAIL)
+  /// who the customer is (engineer, architect, builder…); separate from the price-list segment
+  customerType           CustomerType?
   name                   String
   phone                  String?
   email                  String?

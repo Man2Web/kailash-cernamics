@@ -12,6 +12,7 @@ import {
   ClipboardList,
   Contact,
   FileText,
+  DoorOpen,
   Footprints,
   Gauge,
   Gift,
@@ -83,6 +84,7 @@ export const navGroups: NavGroup[] = [
   {
     label: "CRM",
     items: [
+      { href: "/crm/walk-ins", label: "Customer walk-ins", icon: DoorOpen, perm: "crm.read" },
       { href: "/crm/leads", label: "Leads", icon: Phone, perm: "crm.read" },
       { href: "/crm/followups", label: "Follow-ups", icon: ListChecks, perm: "crm.read" },
       { href: "/crm/visits", label: "Site visits", icon: MapPin, perm: "crm.read" },

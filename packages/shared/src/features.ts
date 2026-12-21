@@ -187,6 +187,7 @@ const PAGE_FEATURE: [string, AnyFeatureKey][] = [
   ["/accounts/statement", "accounts.outstanding"],
   ["/accounts/cheques", "accounts.cheques"],
   ["/accounts", "accounts"],
+  ["/crm/walk-ins", "crm.leads"],
   ["/crm/leads", "crm.leads"],
   ["/crm/followups", "crm.followups"],
   ["/crm/visits", "crm.visits"],

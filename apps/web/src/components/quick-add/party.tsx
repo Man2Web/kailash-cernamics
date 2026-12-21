@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { labelOf, partiesPartySchema, SEGMENTS, STATES, validateGstin, type PartyInput } from "@gc/shared";
+import { CUSTOMER_TYPE_LABELS, CUSTOMER_TYPES, labelOf, partiesPartySchema, SEGMENTS, STATES, validateGstin, type PartyInput } from "@gc/shared";
 import type { QuickAdd } from "@/components/common/entity-input";
 import { FormGrid, SelectField, TextField, TextareaField } from "@/components/common/form-fields";
 import { Button } from "@/components/ui/button";
@@ -118,6 +118,7 @@ function PartyQuickForm({ type, typed, done }: { type: PartyType; typed: string;
           {customer && (
             <SelectField control={form.control} name="segment" label="Segment (price list)" allowEmpty={false} options={SEGMENTS.filter((s) => s !== "CLEARANCE").map((s) => ({ value: s, label: labelOf(s) }))} />
           )}
+          {customer && <SelectField control={form.control} name="customerType" label="Customer type" allowEmpty="— Not set —" options={CUSTOMER_TYPES.map((t) => ({ value: t, label: CUSTOMER_TYPE_LABELS[t] }))} />}
           <TextField control={form.control} name="city" label="City" />
           <TextField control={form.control} name="gstin" label="GSTIN" hint={gstHint} maxLength={15} />
           <SelectField control={form.control} name="stateCode" label="State (place of supply)" allowEmpty={false} options={STATES.map((s) => ({ value: s.code, label: `${s.code} · ${s.name}` }))} />

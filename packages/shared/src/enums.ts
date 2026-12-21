@@ -21,6 +21,19 @@ export type PriceBasis = (typeof PRICE_BASES)[number];
 export const PARTY_TYPES = ["CUSTOMER", "SUPPLIER", "BOTH"] as const;
 export type PartyType = (typeof PARTY_TYPES)[number];
 
+/** Who a customer is (CRM). The price list still follows SEGMENTS. */
+export const CUSTOMER_TYPES = ["ENGINEER", "ARCHITECT", "BUILDER", "CONTRACTOR", "INTERIOR_DESIGNER", "HOME_OWNER", "OTHER"] as const;
+export type CustomerType = (typeof CUSTOMER_TYPES)[number];
+export const CUSTOMER_TYPE_LABELS: Record<CustomerType, string> = {
+  ENGINEER: "Engineer",
+  ARCHITECT: "Architect",
+  BUILDER: "Builder",
+  CONTRACTOR: "Contractor",
+  INTERIOR_DESIGNER: "Interior designer",
+  HOME_OWNER: "Home owner",
+  OTHER: "Other",
+};
+
 export const INFLUENCER_TYPES = ["ARCHITECT", "INTERIOR", "PLUMBER", "MASON"] as const;
 export type InfluencerType = (typeof INFLUENCER_TYPES)[number];
 

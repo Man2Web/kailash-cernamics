@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Plus, Upload } from "lucide-react";
-import { formatINR, labelOf, SEGMENTS } from "@gc/shared";
+import { CUSTOMER_TYPE_LABELS, CUSTOMER_TYPES, formatINR, labelOf, SEGMENTS, type CustomerType } from "@gc/shared";
 import { PageHeader } from "@/components/common/page-header";
 import { DataTable } from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -13,6 +13,7 @@ export interface PartyRow {
   id: string;
   type: string;
   segment: string;
+  customerType: CustomerType | null;
   name: string;
   phone: string | null;
   email: string | null;
@@ -56,12 +57,12 @@ export function PartyList({ kind }: { kind: "CUSTOMER" | "SUPPLIER" }) {
         searchPlaceholder="Search name, phone, GSTIN, city…"
         rowHref={(p) => `/parties/${p.id}`}
         filters={[
-          ...(kind === "CUSTOMER" ? [{ key: "segment", label: "Segment", options: SEGMENTS.filter((s) => s !== "CLEARANCE").map((s) => ({ value: s, label: labelOf(s) })) }] : []),
+          ...(kind === "CUSTOMER" ? [{ key: "customerType", label: "Customer type", options: CUSTOMER_TYPES.map((t) => ({ value: t, label: CUSTOMER_TYPE_LABELS[t] })) }, { key: "segment", label: "Segment", options: SEGMENTS.filter((s) => s !== "CLEARANCE").map((s) => ({ value: s, label: labelOf(s) })) }] : []),
           { key: "isActive", label: "Status", options: [{ value: "true", label: "Active" }, { value: "false", label: "Inactive" }] },
         ]}
         columns={[
           { accessorKey: "name", header: "Name", meta: { sortKey: "name" }, cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
-          ...(kind === "CUSTOMER" ? [{ accessorKey: "segment", header: "Segment", cell: ({ row }: { row: { original: PartyRow } }) => labelOf(row.original.segment) }] : []),
+          ...(kind === "CUSTOMER" ? [{ accessorKey: "customerType", header: "Type", meta: { exportValue: (r: PartyRow) => (r.customerType ? CUSTOMER_TYPE_LABELS[r.customerType] : "") }, cell: ({ row }: { row: { original: PartyRow } }) => (row.original.customerType ? CUSTOMER_TYPE_LABELS[row.original.customerType] : "—") }, { accessorKey: "segment", header: "Segment", cell: ({ row }: { row: { original: PartyRow } }) => labelOf(row.original.segment) }] : []),
           { accessorKey: "phone", header: "Phone" },
           { accessorKey: "city", header: "City", meta: { sortKey: "city" } },
           { accessorKey: "gstin", header: "GSTIN", meta: { className: "font-mono text-[12px]" } },

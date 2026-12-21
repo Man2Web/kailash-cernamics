@@ -1,6 +1,6 @@
 // Zod schemas for the parties module (customers, suppliers, sites, influencers).
 import { z } from "zod";
-import { INFLUENCER_TYPES, PARTY_TYPES, SEGMENTS } from "../enums";
+import { CUSTOMER_TYPES, INFLUENCER_TYPES, PARTY_TYPES, SEGMENTS } from "../enums";
 import { validateGstin } from "../gstin";
 import { nonNegPaiseSchema, optionalText, paiseSchema, requiredText, stateCodeSchema } from "./common";
 
@@ -8,6 +8,7 @@ export const partiesPartySchema = z
   .object({
     type: z.enum(PARTY_TYPES),
     segment: z.enum(SEGMENTS).default("RETAIL"),
+    customerType: z.enum(CUSTOMER_TYPES).optional().nullable(),
     name: requiredText("Name"),
     phone: z.string().trim().max(20).optional().nullable(),
     email: z.string().trim().email("Enter a valid email").optional().nullable().or(z.literal("")),

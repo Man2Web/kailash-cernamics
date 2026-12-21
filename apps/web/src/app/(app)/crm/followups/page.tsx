@@ -19,6 +19,8 @@ interface Row {
   notes: string | null;
   outcome: string | null;
   lead: { id: string; name: string; phone: string | null; status: string; requirement: string | null };
+  quoteStatus: "PENDING" | "TAKEN" | null;
+  quotation: { id: string; number: string | null } | null;
 }
 
 const TABS = [
@@ -49,12 +51,30 @@ export default function FollowupsPage() {
         params={{ when }}
         exportName={`followups-${when}`}
         searchPlaceholder="Search lead name or phone…"
-        filters={[{ key: "mine", label: "Owner", options: [{ value: "true", label: "Mine" }] }]}
+        filters={[
+          { key: "quote", label: "Quotation", options: [{ value: "PENDING", label: "Quotation pending" }, { value: "TAKEN", label: "Quotation taken" }] },
+          { key: "mine", label: "Owner", options: [{ value: "true", label: "Mine" }] },
+        ]}
         columns={[
           { accessorKey: "dueAt", header: "Due", meta: { exportValue: (r) => formatDateTime(r.dueAt) }, cell: ({ row }) => <span className={!row.original.doneAt && new Date(row.original.dueAt) < new Date() ? "text-ios-red" : undefined}>{formatDateTime(row.original.dueAt)}</span> },
           { id: "lead", header: "Lead", meta: { exportValue: (r) => r.lead.name }, cell: ({ row }) => <Link href={`/crm/leads/${row.original.lead.id}`} className="font-medium hover:underline">{row.original.lead.name}</Link> },
           { id: "phone", header: "Phone", meta: { exportValue: (r) => r.lead.phone }, cell: ({ row }) => row.original.lead.phone ? <a href={`tel:${row.original.lead.phone}`} className="text-tint">{row.original.lead.phone}</a> : "—" },
           { accessorKey: "notes", header: "Notes", cell: ({ row }) => <span className="line-clamp-2 max-w-72">{row.original.outcome ? `→ ${row.original.outcome}` : row.original.notes ?? row.original.lead.requirement}</span> },
+          {
+            id: "quote",
+            header: "Quotation",
+            meta: { exportValue: (r) => (r.quoteStatus === "TAKEN" ? `Taken${r.quotation?.number ? ` (${r.quotation.number})` : ""}` : r.quoteStatus === "PENDING" ? "Pending" : "") },
+            cell: ({ row }) => {
+              const r = row.original;
+              if (r.quoteStatus === "TAKEN")
+                return r.quotation ? (
+                  <Link href={`/sales/quotations/${r.quotation.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline"><StatusBadge status="COMPLETED" label={`Taken · ${r.quotation.number ?? "draft"}`} /></Link>
+                ) : (
+                  <StatusBadge status="COMPLETED" label="Taken" />
+                );
+              return r.quoteStatus === "PENDING" ? <StatusBadge status="PENDING" label="Pending" /> : "—";
+            },
+          },
           { id: "stage", header: "Stage", cell: ({ row }) => <StatusBadge status={row.original.lead.status} /> },
           { id: "act", header: "", enableHiding: false, cell: ({ row }) => !row.original.doneAt && can("crm.write") ? <Button size="sm" className="h-7" onClick={(e) => { e.stopPropagation(); setDone(row.original); }}>Done</Button> : null },
         ]}
