@@ -17,13 +17,18 @@ import {
 import { BranchId, Perm } from "../../common/decorators";
 import { ZodPipe } from "../../common/zod.pipe";
 import { PurchaseService } from "./purchase.service";
+import { GrnReportService } from "./grn-report.service";
 
 const opt = z.string().optional();
 const docQuery = listQuerySchema.extend({ status: opt, supplierId: opt, poId: opt, brandId: opt });
+const grnDateWiseQuery = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional(), supplierId: opt, productId: opt });
 
 @Controller()
 export class PurchaseController {
-  constructor(private readonly svc: PurchaseService) {}
+  constructor(
+    private readonly svc: PurchaseService,
+    private readonly grnReport: GrnReportService,
+  ) {}
 
   // ---- purchase orders
   @Get("purchase-orders")
@@ -73,6 +78,13 @@ export class PurchaseController {
   @Perm("purchase.read")
   grns(@BranchId() b: string, @Query(new ZodPipe(docQuery)) q: any) {
     return this.svc.listGrns(b, q);
+  }
+
+  /** GRN date-wise report: boxes received per day and per design. Declared before "grns/:id". */
+  @Get("grns/date-wise")
+  @Perm("purchase.read")
+  grnDateWise(@BranchId() b: string, @Query(new ZodPipe(grnDateWiseQuery)) q: z.infer<typeof grnDateWiseQuery>) {
+    return this.grnReport.dateWise(b, q);
   }
 
   @Get("grns/:id")
