@@ -9,6 +9,9 @@ const reportQuery = z.object({
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   branchId: z.string().optional(),
+  salespersonId: z.string().optional(),
+  godownId: z.string().optional(),
+  brandId: z.string().optional(),
 });
 
 @Controller()

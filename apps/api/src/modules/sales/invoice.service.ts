@@ -63,8 +63,10 @@ export class InvoiceService {
   }
 
   async createInTx(tx: Tx, branchId: string, input: InvoiceIn) {
+    // the sale belongs to the order's salesperson, else whoever bills it
+    const order = input.salesOrderId ? await tx.salesOrder.findUnique({ where: { id: input.salesOrderId }, select: { salespersonId: true } }) : null;
     const inv = await tx.invoice.create({
-      data: { branchId, date: input.date ?? new Date(), partyId: input.partyId, placeOfSupply: "33", ...stampCreate() },
+      data: { branchId, date: input.date ?? new Date(), partyId: input.partyId, placeOfSupply: "33", salespersonId: order?.salespersonId ?? ctx().user?.id ?? null, ...stampCreate() },
     });
     await this.write(tx, branchId, inv.id, input);
     const after = await tx.invoice.findUniqueOrThrow({ where: { id: inv.id }, include: invoiceInclude });

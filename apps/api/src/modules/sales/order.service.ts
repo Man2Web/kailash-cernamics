@@ -110,7 +110,10 @@ export class OrderService implements OnModuleInit {
   async createInTx(tx: Tx, branchId: string, input: OrderIn) {
     const date = input.date ?? new Date();
     const number = await this.numbering.next(tx, branchId, "SALES_ORDER", date);
-    const order = await tx.salesOrder.create({ data: { branchId, number, date, partyId: input.partyId, placeOfSupply: "33", ...stampCreate() } });
+    // the sale belongs to whoever made the quotation, else whoever takes the order
+    const quote = input.quotationId ? await tx.quotation.findUnique({ where: { id: input.quotationId }, select: { salespersonId: true } }) : null;
+    const salespersonId = quote?.salespersonId ?? ctx().user?.id ?? null;
+    const order = await tx.salesOrder.create({ data: { branchId, number, date, partyId: input.partyId, placeOfSupply: "33", salespersonId, ...stampCreate() } });
     await this.write(tx, branchId, order.id, input);
     const after = await tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, include: orderInclude });
     await this.audit.log({ entity: "sales_order", entityId: order.id, action: "create", after }, tx);
