@@ -94,6 +94,7 @@ export const DOC_TYPES = [
   "STOCK_COUNT",
   "SAMPLE_ISSUE",
   "BREAKAGE_CLAIM",
+  "SHIPMENT",
 ] as const;
 export type DocType = (typeof DOC_TYPES)[number];
 
@@ -117,7 +118,28 @@ export const DOC_PREFIX: Record<DocType, string> = {
   STOCK_COUNT: "PC",
   SAMPLE_ISSUE: "SM",
   BREAKAGE_CLAIM: "BC",
+  SHIPMENT: "SH",
 };
+
+/** A supplier load on its way from the factory, in order. RECEIVED is set by posting its GRN. */
+export const SHIPMENT_STATUSES = ["DEPARTED", "IN_TRANSIT", "REACHED_CHENNAI", "REACHED_VELLORE", "RECEIVED", "CANCELLED"] as const;
+export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
+export const SHIPMENT_STATUS_LABELS: Record<ShipmentStatus, string> = {
+  DEPARTED: "Departed factory",
+  IN_TRANSIT: "In transit",
+  REACHED_CHENNAI: "Reached Chennai",
+  REACHED_VELLORE: "Reached Vellore",
+  RECEIVED: "Received (GRN)",
+  CANCELLED: "Cancelled",
+};
+/** Statuses a user can move a load to by hand (RECEIVED comes from the GRN). */
+export const SHIPMENT_MANUAL_STATUSES = ["DEPARTED", "IN_TRANSIT", "REACHED_CHENNAI", "REACHED_VELLORE"] as const;
+/** Still on the way: what sales can promise against. */
+export const SHIPMENT_OPEN_STATUSES = SHIPMENT_MANUAL_STATUSES;
+
+export const TRANSPORT_MODES = ["TRAIN", "SHIP", "ROAD"] as const;
+export type TransportMode = (typeof TRANSPORT_MODES)[number];
+export const TRANSPORT_MODE_LABELS: Record<TransportMode, string> = { TRAIN: "By train", SHIP: "By ship", ROAD: "By road" };
 
 /** Human labels for enum values in the UI. */
 export function labelOf(value: string | null | undefined): string {

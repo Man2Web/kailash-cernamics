@@ -29,6 +29,9 @@ export const PERMISSIONS = {
   "purchase.read": "View purchase orders, GRNs and purchase invoices",
   "purchase.write": "Create purchase orders, GRNs, purchase invoices and debit notes",
   "scheme.write": "Manage brand schemes and claims",
+  // Shipments from the factory (sales see them to take orders on stock that is on the way)
+  "shipment.read": "View loads on the way from the factory and their items",
+  "shipment.write": "Enter factory loads and update where they are",
   // Sales
   "sales.read": "View quotations, orders, invoices and challans",
   "quotation.write": "Create and edit quotations",
@@ -101,13 +104,13 @@ export const DEFAULT_ROLES: { code: string; name: string; discountLimitPct: numb
     code: "ACCOUNTS",
     name: "Accounts",
     discountLimitPct: 0,
-    permissions: [...READS, "receipt.write", "payment.write", "invoice.cancel", "approval.credit", "cost.read", "purchase.write"],
+    permissions: [...READS, "receipt.write", "payment.write", "invoice.cancel", "approval.credit", "cost.read", "purchase.write", "shipment.write"],
   },
   {
     code: "GODOWN",
     name: "Godown staff",
     discountLimitPct: 0,
-    permissions: ["org.read", "catalogue.read", "stock.read", "stock.transfer", "stock.breakage", "stock.count", "sample.write", "purchase.read", "purchase.write", "sales.read", "dispatch.write", "party.read"],
+    permissions: ["org.read", "catalogue.read", "stock.read", "stock.transfer", "stock.breakage", "stock.count", "sample.write", "purchase.read", "purchase.write", "shipment.read", "shipment.write", "sales.read", "dispatch.write", "party.read"],
   },
   // Dedicated login for the shared attendance QR screen: no permissions, can only open /attendance.
   { code: "ATTENDANCE_DISPLAY", name: "Attendance QR screen", discountLimitPct: 0, permissions: [] },
