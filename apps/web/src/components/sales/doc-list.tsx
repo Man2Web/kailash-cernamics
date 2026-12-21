@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { Plus } from "lucide-react";
 import { formatDate, formatINR, labelOf } from "@gc/shared";
 import { Button } from "@/components/ui/button";
 import { DataTable, type DataColumn, type FilterDef } from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
 import { useSession } from "@/lib/session";
+import { AnySearch, type AnySearchValue } from "@/components/sales/any-search";
 import type { PermissionCode } from "@gc/shared";
 
 export interface DocRow {
@@ -64,17 +66,21 @@ export function NewButton({ href, label, perm }: { href: string; label: string; 
 }
 
 export function DocTable({ endpoint, columns, filters, href, newButton, exportName, params }: { endpoint: string; columns: DataColumn<DocRow>[]; filters?: FilterDef[]; href: string; newButton?: React.ReactNode; exportName: string; params?: Record<string, string> }) {
+  const [anyQ, setAnyQ] = useState<AnySearchValue>({});
   return (
-    <DataTable<DocRow>
-      endpoint={endpoint}
-      columns={columns}
-      filters={filters}
-      params={params}
-      exportName={exportName}
-      searchPlaceholder="Search number or customer…"
-      rowHref={(r) => `${href}/${r.id}`}
-      toolbar={newButton}
-      defaultSort={{ sort: "date", dir: "desc" }}
-    />
+    <>
+      <AnySearch onChange={setAnyQ} />
+      <DataTable<DocRow>
+        endpoint={endpoint}
+        columns={columns}
+        filters={filters}
+        params={{ ...params, ...anyQ }}
+        exportName={exportName}
+        searchPlaceholder="Search anything: number, customer, mobile, location or item…"
+        rowHref={(r) => `${href}/${r.id}`}
+        toolbar={newButton}
+        defaultSort={{ sort: "date", dir: "desc" }}
+      />
+    </>
   );
 }

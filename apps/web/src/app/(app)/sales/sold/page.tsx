@@ -7,6 +7,7 @@ import { formatDate } from "@gc/shared";
 import { PageHeader } from "@/components/common/page-header";
 import { DataTable, type DataColumn } from "@/components/common/data-table";
 import { CustomerHoldDialog, HoldLeft } from "@/components/sales/customer-hold";
+import { AnySearch, type AnySearchValue } from "@/components/sales/any-search";
 import { useApi } from "@/lib/api";
 import { useSession } from "@/lib/session";
 
@@ -94,14 +95,17 @@ export default function SoldDetailsPage() {
   const { can } = useSession();
   const brands = useApi<{ items: { id: string; name: string }[] }>("/brands", { pageSize: 200, sort: "name" });
   const [editing, setEditing] = useState<SoldRow | null>(null);
+  const [anyQ, setAnyQ] = useState<AnySearchValue>({});
 
   return (
     <>
       <PageHeader title="Sold details" description="Stock reserved for customers on confirmed orders, with what the customer asked and how many hold days are left. Overdue holds come first." />
+      <AnySearch onChange={setAnyQ} />
       <DataTable<SoldRow>
         endpoint="/sales-orders/sold"
         columns={columns}
-        searchPlaceholder="Search customer, phone, order, product or description…"
+        params={anyQ}
+        searchPlaceholder="Search anything: customer, mobile, location, order, item or note…"
         filters={[
           { key: "hold", label: "Hold", options: (["OVERDUE", "ON_HOLD", "NO_HOLD"] as const).map((v) => ({ value: v, label: HOLD_LABEL[v] })) },
           { key: "brandId", label: "Brand", options: (brands.data?.items ?? []).map((b) => ({ value: b.id, label: b.name })) },
