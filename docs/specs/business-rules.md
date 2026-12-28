@@ -72,6 +72,8 @@ With pcs_per_box = P and sqft_per_box = A:
 - A missing customer, supplier, site, influencer, product, godown or rack is added from the search box of the
   document being typed ("+ New …"), not by leaving it. The record goes through its normal create endpoint, so
   validation, permission and audit log are the same as on its own page.
+- The search box lists nothing until something is typed, then only what matches. "+ New …" is offered when nothing
+  matches; when there are only close matches ("Ravi" and "Ravi Kumar"), pressing Enter offers it under them.
 - Who may add: customers, sites, influencers — party.write (Super Admin, Branch manager, Sales counter);
   suppliers — party.write; products — catalogue.write (Super Admin, Branch manager); godowns, racks —
   org.write (Super Admin).
