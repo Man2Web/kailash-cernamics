@@ -10,6 +10,7 @@ in one place (tailwind.config + CSS variables in globals.css) so they can be swa
 | Type | Inter (or the Geetha Timbers font); 14 px body; tabular numbers in tables |
 | Lists | Server-side paging, sticky header, column chooser, saved filters, Excel/PDF export, row actions menu |
 | Forms | Two columns on desktop, one on mobile; Enter → next field; Ctrl+S save; inline Zod errors; unsaved-changes guard |
+| Search boxes | Customer, product and other record boxes (`EntitySelect`) open their list only after typing, with matches only; "+ New …" when nothing matches, or on Enter when only close matches do. Short fixed choices (`NativeSelect`) open on focus |
 | Billing screen | Keyboard-first: product search by SKU/name/size; shade picker shows available boxes per batch; live totals panel |
 | Numbers | Indian format, ₹ symbol, quantities as "12 box + 3 pcs (155.0 sq ft)" |
 | Status chips | Draft, Pending approval, Posted, Synced to Tally, Sync failed, Cancelled |

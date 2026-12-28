@@ -179,7 +179,7 @@ export default function ChallanPage({ params }: { params: Promise<{ id: string }
           </DialogHeader>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <FieldShell label="Vehicle (saved)">
-              <EntitySelect<any> endpoint="/vehicles" value={d.vehicleId} clearable onChange={(vid, v) => setD((s) => ({ ...s, vehicleId: vid, driverName: v?.driverName ?? s.driverName, driverPhone: v?.driverPhone ?? s.driverPhone }))} getLabel={(v) => v.number} placeholder="Pick vehicle" />
+              <EntitySelect<any> endpoint="/vehicles" value={d.vehicleId} clearable onChange={(vid, v) => setD((s) => ({ ...s, vehicleId: vid, driverName: v?.driverName ?? s.driverName, driverPhone: v?.driverPhone ?? s.driverPhone }))} getLabel={(v) => v.number} getDescription={(v) => [v.type, v.driverName].filter(Boolean).join(" · ")} placeholder="Type vehicle number…" />
             </FieldShell>
             <FieldShell label="…or vehicle number">
               <Input value={d.vehicleNo} disabled={!!d.vehicleId} placeholder="TN 37 AB 1234" onChange={(e) => setD((s) => ({ ...s, vehicleNo: e.target.value }))} />

@@ -311,7 +311,7 @@ function EntryForm({ branchId }: { branchId: string }) {
             ) : (
               <>
                 {can("org.write")
-                  ? "Godown, rack or product not in the list? Pick “+ New …” at the bottom of its list."
+                  ? "Godown, rack or product not there yet? Type its name and pick “+ New …”."
                   : "Godown not in the list? Ask the Super Admin to add it."}{" "}
                 Tiles need shade and caliber; leave Batch no. blank if the box has none.
               </>

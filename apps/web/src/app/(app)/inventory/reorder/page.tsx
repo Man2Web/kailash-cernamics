@@ -15,6 +15,7 @@ import { api, useApi } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { NativeSelect } from "@/components/common/form-fields";
+import { partyDetails } from "@/lib/format";
 
 interface Item {
   product: { id: string; sku: string; name: string; uomType: string; unitName: string | null; pcsPerBox: number | null; size: { name: string } | null };
@@ -170,7 +171,8 @@ function BrandGroup({ g, windowDays }: { g: Group; windowDays: number }) {
               params={{ type: "SUPPLIER" }}
               value={supplierId}
               onChange={(id) => setSupplierId(id)}
-              getLabel={(p: { id: string; name: string }) => p.name}
+              getLabel={(p: { id: string; name: string; phone?: string | null; city?: string | null; gstin?: string | null }) => p.name}
+              getDescription={partyDetails}
               placeholder="Supplier for this order…"
             />
           </div>

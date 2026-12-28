@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Search boxes stay closed until you type
+
+- Clicking a search box (product, customer, supplier, brand, vehicle…) no longer opens a list. It opens once something is typed and shows only what matches.
+- "+ New …" shows only when nothing matches. When there are close matches but not the one you want, press Enter and it is offered under them.
+- The second line of each result shows what it was matched on (a tile's series, a customer's city or GSTIN…), so every result makes sense.
+- Deleting a letter or typing on no longer closes and reopens the list.
+- Short lists of choices (stock type, godown, rack, shade, status, filters) still open on a click.
+- Fixed: the "Assigned to" box on a lead showed every user whatever was typed, and went blank after picking one.
+
 ### Sales orders go to Reserve or Dispatch; no finance except quotations
 
 **Sales orders**

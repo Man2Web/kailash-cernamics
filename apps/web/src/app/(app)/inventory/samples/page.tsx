@@ -17,6 +17,7 @@ import { BatchSelect, GodownSelect, ProductPicker, QtyInput, QtyText, type Produ
 import { api, ApiError, newIdempotencyKey, useApi, useApiMutation } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { partyDetails } from "@/lib/format";
 
 interface SampleLine {
   id: string;
@@ -138,7 +139,7 @@ function IssueDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader><DialogTitle>Issue samples</DialogTitle></DialogHeader>
         <div className="grid gap-3 md:grid-cols-2">
           <FieldShell label="Customer (optional)">
-            <EntitySelect endpoint="/parties" params={{ type: "CUSTOMER" }} value={partyId} quickAdd={customerQuickAdd} onChange={(id, p: any) => { setPartyId(id); if (p) { setName(p.name); setPhone(p.phone ?? ""); } }} getLabel={(p: any) => p.name} getDescription={(p: any) => p.phone} clearable />
+            <EntitySelect endpoint="/parties" params={{ type: "CUSTOMER" }} value={partyId} quickAdd={customerQuickAdd} onChange={(id, p: any) => { setPartyId(id); if (p) { setName(p.name); setPhone(p.phone ?? ""); } }} getLabel={(p: any) => p.name} getDescription={(p: any) => partyDetails(p)} clearable />
           </FieldShell>
           <FieldShell label="From godown" required><GodownSelect value={godownId} onChange={setGodownId} /></FieldShell>
           <FieldShell label="Given to (name)"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Architect / walk-in customer" /></FieldShell>

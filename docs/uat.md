@@ -13,6 +13,7 @@ tester and date. Every flow in docs/phases.md has at least one row. Logins come 
 | 1.1 | Tile product | Catalogue › Products › New: tile 600x1200, 2 pcs/box, 15.5 sq ft/box, HSN 6907, 18%, image | Saved; image visible; sq m per box auto-filled | | |
 | 1.2 | Sanitary product | New sanitary product (UNIT) with two colour variants | Saved with variants; no box fields required | | |
 | 1.3 | Parties | New builder customer with GSTIN and two sites | Wrong GSTIN check digit is rejected; correct one saves | | |
+| 1.3a | Search boxes | New order: click the customer box, then the product box; type part of a name; type a name that does not exist | Nothing opens on the click; only matches are listed; "+ New …" with the typed name when there are none | | |
 | 1.5 | Import | Settings › Import: upload product-master-template.csv with one bad row | Preview flags the bad row; commit imports the rest | | |
 | 2.1 | GRN | Purchase › GRN: 3 shades of one tile, post | Stock › product shows each shade with box + pcs (sq ft) | | |
 | 2.2 | Transfer | Move 5 boxes of one shade from Main godown to Showroom (display) | Main reduces, Showroom DISPLAY increases; ledger shows two rows | | |

@@ -28,6 +28,7 @@ import { influencerQuickAdd, SiteQuickForm } from "@/components/quick-add/simple
 import { api, apiGet, ApiError, getBranchId, newIdempotencyKey } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { partyDetails } from "@/lib/format";
 
 // ---------------------------------------------------------------- types
 
@@ -40,6 +41,7 @@ export interface ProductLite extends SalesProductSpec {
   mrpPaise?: number;
   images?: string[];
   brand?: { name: string } | null;
+  series?: { name: string } | null;
   size?: { name: string } | null;
 }
 
@@ -96,7 +98,7 @@ export function productLabel(p: ProductLite) {
 }
 
 export function productDescription(p: ProductLite) {
-  return [p.brand?.name, p.size?.name, isTileProduct(p) && p.pcsPerBox ? `${p.pcsPerBox} pcs/box · ${p.sqftPerBox} sq ft/box` : p.unitName ?? "nos"]
+  return [p.brand?.name, p.series?.name, p.size?.name, isTileProduct(p) && p.pcsPerBox ? `${p.pcsPerBox} pcs/box · ${p.sqftPerBox} sq ft/box` : p.unitName ?? "nos"]
     .filter(Boolean)
     .join(" · ");
 }
@@ -151,7 +153,7 @@ export function CustomerFields({
           quickAdd={customerQuickAdd}
           onChange={(id) => onChange({ partyId: id, siteId: null })}
           getLabel={(p) => p.name}
-          getDescription={(p) => [p.phone, p.gstin, stateName(p.stateCode)].filter(Boolean).join(" · ")}
+          getDescription={(p) => [partyDetails(p), stateName(p.stateCode)].filter(Boolean).join(" · ")}
           placeholder="Search customer by name or phone…"
         />
       </FieldShell>
@@ -185,7 +187,7 @@ export function CustomerFields({
       </FieldShell>
       {influencerId !== undefined && (
         <FieldShell label="Influencer (architect, plumber…)">
-          <EntitySelect<{ id: string; name: string; type: string }>
+          <EntitySelect<{ id: string; name: string; type: string; phone?: string | null; firm?: string | null }>
             endpoint="/influencers"
             value={influencerId}
             disabled={disabled}
@@ -193,6 +195,7 @@ export function CustomerFields({
             clearable
             onChange={(id) => onChange({ influencerId: id })}
             getLabel={(i) => `${i.name} (${labelOf(i.type)})`}
+            getDescription={(i) => [i.firm, i.phone].filter(Boolean).join(" · ")}
             placeholder="Optional"
           />
         </FieldShell>

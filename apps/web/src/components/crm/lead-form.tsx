@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { api, ApiError, newIdempotencyKey } from "@/lib/api";
 import { useFormKeys } from "@/hooks/use-form-keys";
 import { useState } from "react";
+import { partyDetails } from "@/lib/format";
 
 export interface Lead extends Omit<CrmLeadInput, "nextFollowupAt"> {
   id: string;
@@ -59,7 +60,7 @@ export function LeadForm({ lead, onSaved, onCancel }: { lead?: Lead; onSaved: (i
           name="assignedToId"
           render={({ field }) => (
             <FieldShell label="Assigned to">
-              <EntitySelect<{ id: string; name: string }> endpoint="/crm/users" value={field.value} onChange={(id) => field.onChange(id)} getLabel={(u) => u.name} clearable placeholder="Me" />
+              <EntitySelect<{ id: string; name: string; email?: string | null }> endpoint="/crm/users" value={field.value} onChange={(id) => field.onChange(id)} getLabel={(u) => u.name} getDescription={(u) => u.email} clearable placeholder="Me" />
             </FieldShell>
           )}
         />
@@ -77,7 +78,7 @@ export function LeadForm({ lead, onSaved, onCancel }: { lead?: Lead; onSaved: (i
           name="partyId"
           render={({ field }) => (
             <FieldShell label="Existing customer (optional)">
-              <EntitySelect<{ id: string; name: string; phone?: string }> endpoint="/parties" params={{ type: "CUSTOMER" }} value={field.value} quickAdd={customerQuickAdd} onChange={(id) => field.onChange(id)} getLabel={(p) => p.name} getDescription={(p) => p.phone} clearable />
+              <EntitySelect<{ id: string; name: string; phone?: string; city?: string | null; gstin?: string | null }> endpoint="/parties" params={{ type: "CUSTOMER" }} value={field.value} quickAdd={customerQuickAdd} onChange={(id) => field.onChange(id)} getLabel={(p) => p.name} getDescription={partyDetails} clearable />
             </FieldShell>
           )}
         />
@@ -86,7 +87,7 @@ export function LeadForm({ lead, onSaved, onCancel }: { lead?: Lead; onSaved: (i
           name="influencerId"
           render={({ field }) => (
             <FieldShell label="Architect / influencer (optional)">
-              <EntitySelect<{ id: string; name: string; type?: string }> endpoint="/influencers" value={field.value} onChange={(id) => field.onChange(id)} getLabel={(p) => p.name} getDescription={(p) => labelOf(p.type)} clearable />
+              <EntitySelect<{ id: string; name: string; type?: string; phone?: string | null; firm?: string | null }> endpoint="/influencers" value={field.value} onChange={(id) => field.onChange(id)} getLabel={(p) => p.name} getDescription={(p) => [labelOf(p.type), p.firm, p.phone].filter(Boolean).join(" · ")} clearable />
             </FieldShell>
           )}
         />
