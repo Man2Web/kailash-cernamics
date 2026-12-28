@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
-import { PERMISSIONS, permissionModule, type PermissionCode } from "@gc/shared";
+import { isFinancePermission, PERMISSIONS, permissionModule, type PermissionCode } from "@gc/shared";
 import { PageHeader, Section } from "@/components/common/page-header";
 import { ErrorState, LoadingPage } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,6 @@ interface Role {
   id: string;
   code: string;
   name: string;
-  discountLimitPct: number;
   isSystem: boolean;
   permissions: string[];
   userCount: number;
@@ -56,7 +55,6 @@ export default function RolesPage() {
   const q = useApi<{ items: Role[] }>("/roles", { pageSize: 100 });
   const [selected, setSelected] = useState<string | null>(null);
   const [perms, setPerms] = useState<Set<string>>(new Set());
-  const [limit, setLimit] = useState<number>(0);
   const [newName, setNewName] = useState("");
   const role = q.data?.items.find((r) => r.id === selected) ?? q.data?.items[0];
 
@@ -64,19 +62,17 @@ export default function RolesPage() {
     if (role) {
       setSelected(role.id);
       setPerms(new Set(role.permissions));
-      setLimit(role.discountLimitPct);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role?.id, q.data]);
 
   const groups = useMemo(() => {
     const g: Record<string, PermissionCode[]> = {};
-    for (const code of Object.keys(PERMISSIONS) as PermissionCode[]) (g[permissionModule(code)] ??= []).push(code);
+    for (const code of Object.keys(PERMISSIONS) as PermissionCode[]) if (!isFinancePermission(code)) (g[permissionModule(code)] ??= []).push(code);
     return Object.entries(g);
   }, []);
 
   const savePerms = useApiMutation(() => api(`/roles/${role!.id}/permissions`, { method: "PUT", body: { codes: [...perms] } }), ["/roles"]);
-  const saveLimit = useApiMutation(() => api(`/roles/${role!.id}`, { method: "PATCH", body: { discountLimitPct: limit } }), ["/roles"]);
   const create = useApiMutation(
     () => api<Role>("/roles", { method: "POST", body: { name: newName, code: newName.toUpperCase().replace(/[^A-Z0-9]+/g, "_").slice(0, 30), discountLimitPct: 0 } }),
     ["/roles"],
@@ -137,22 +133,6 @@ export default function RolesPage() {
         </Section>
         {role && (
           <div className="space-y-4">
-            <Section title={`${role.name} · discount limit`}>
-              <div className="flex items-end gap-2">
-                <label className="flex flex-col gap-1.5 text-[13px]">
-                  Max line discount without approval
-                  <div className="relative w-40">
-                    <Input type="number" min={0} max={100} value={limit} disabled={!canWrite} onChange={(e) => setLimit(Number(e.target.value))} className="pr-8 tabular" />
-                    <span className="absolute top-1/2 right-3 -translate-y-1/2 text-[12px] text-muted-foreground">%</span>
-                  </div>
-                </label>
-                {canWrite && (
-                  <Button variant="secondary" onClick={() => saveLimit.mutate(undefined, { onSuccess: () => toast.success("Discount limit saved"), onError: (e) => toast.error(e.message) })}>
-                    Save limit
-                  </Button>
-                )}
-              </div>
-            </Section>
             <Section
               title="Permissions"
               actions={

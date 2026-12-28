@@ -21,7 +21,6 @@ const NUMBERS: { key: string; label: string; suffix: string; hint?: string }[] =
   { key: "quotation.validityDays", label: "Quotation validity", suffix: "days" },
   { key: "charges.gstRate", label: "GST on transport/loading", suffix: "%" },
   { key: "stock.deadStockDays", label: "Dead stock after", suffix: "days", hint: "No sale or movement for this long" },
-  { key: "tally.heartbeatAlertMinutes", label: "Tally agent silent alert", suffix: "min" },
 ];
 
 export default function GeneralSettingsPage() {
@@ -66,12 +65,6 @@ export default function GeneralSettingsPage() {
                     </div>
                   </FieldShell>
                 ))}
-                <FieldShell label="GRN landed cost split" htmlFor="alloc" hint="How freight/unloading is spread over GRN lines">
-                  <NativeSelect id="alloc" value={String(vals["grn.allocationBasis"] ?? "VALUE")} onChange={(e) => setVals((v) => ({ ...v, "grn.allocationBasis": e.target.value }))}>
-                    <option value="VALUE">By value</option>
-                    <option value="WEIGHT">By weight</option>
-                  </NativeSelect>
-                </FieldShell>
               </FormGrid>
               {canWrite && (
                 <div className="mt-4 flex justify-end">

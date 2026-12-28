@@ -35,7 +35,7 @@ import { cn } from "@/lib/utils";
 import { api, apiGet } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { CommandMenu, useCommandMenu } from "./command-menu";
-import { featureLabel } from "@gc/shared";
+import { featureLabel, isFinanceFeature } from "@gc/shared";
 import { activeHref, featureOf, navGroups, navVisible } from "./nav";
 import { NativeSelect } from "@/components/common/form-fields";
 
@@ -216,6 +216,18 @@ function ModuleGate({ children }: { children: React.ReactNode }) {
   const feature = featureOf(pathname);
   if (!feature || on(feature)) return <>{children}</>;
   const label = featureLabel(feature);
+  // an old link or bookmark to a finance page: nobody can switch these on, so don't offer it
+  if (isFinanceFeature(feature)) {
+    return (
+      <div className="mx-auto max-w-md py-16 text-center">
+        <h1 className="text-[22px] font-bold">{label}: not part of this app</h1>
+        <p className="mt-2 text-[14px] text-muted-foreground">Amounts are only on quotations. Records made earlier are kept, but not shown.</p>
+        <div className="mt-5 flex justify-center">
+          <Link href="/" className="rounded-lg bg-fill px-4 py-2 text-[14px] font-medium hover:bg-fill-strong">Back to dashboard</Link>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="mx-auto max-w-md py-16 text-center">
       <h1 className="text-[22px] font-bold">{label} is turned off</h1>

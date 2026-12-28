@@ -67,7 +67,8 @@ function toForm(p: Party): PartyInput {
 
 function PartyForm({ party, defaultType }: { party?: Party; defaultType?: string }) {
   const router = useRouter();
-  const { can } = useSession();
+  const { can, on } = useSession();
+  const credit = on("accounts.outstanding");
   const canWrite = can("party.write");
   const form = useForm<PartyInput>({
     resolver: zodResolver(partiesPartySchema) as Resolver<PartyInput>,
@@ -123,12 +124,16 @@ function PartyForm({ party, defaultType }: { party?: Party; defaultType?: string
             <TextareaField control={form.control} name="shippingAddress" label="Shipping address" rows={2} />
           </FormGrid>
         </Section>
-        <Section title="Credit">
+        <Section title={credit ? "Credit" : "More"}>
           <FormGrid cols={3}>
+            {credit && (
+              <>
             <MoneyField control={form.control} name="creditLimitPaise" label="Credit limit" hint="0 = no limit set" />
             <NumberField control={form.control} name="creditDays" label="Credit days" integer suffix="days" />
             <MoneyField control={form.control} name="openingBalancePaise" label="Opening balance" hint="Receivable (+) / payable (−) at go-live" />
             <TextField control={form.control} name="tallyLedgerName" label="Tally ledger name" />
+              </>
+            )}
             <SwitchField control={form.control} name="isActive" label="Active" className="self-end" />
           </FormGrid>
           <TextareaField control={form.control} name="notes" label="Notes" rows={2} className="mt-4" />
@@ -219,6 +224,7 @@ function CreditCard({ partyId }: { partyId: string }) {
 
 export default function PartyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const { on } = useSession();
   const search = useSearchParams();
   const isNew = id === "new";
   const q = useApi<Party>(isNew ? null : `/parties/${id}`);
@@ -240,7 +246,7 @@ export default function PartyPage({ params }: { params: Promise<{ id: string }> 
     <>
       <PageHeader title={p.name} description={`${p.type === "BOTH" ? "Customer & supplier" : labelOf(p.type)}${p.customerType ? ` · ${CUSTOMER_TYPE_LABELS[p.customerType]}` : ""} · ${labelOf(p.segment)}${p.phone ? ` · ${p.phone}` : ""}`} back={back(p)} />
       <div className="space-y-4">
-        {p.type !== "SUPPLIER" && <CreditCard partyId={p.id} />}
+        {p.type !== "SUPPLIER" && on("accounts.outstanding") && <CreditCard partyId={p.id} />}
         <PartyForm key={JSON.stringify(p).length} party={p} />
         {p.type !== "SUPPLIER" && <Sites party={p} />}
       </div>

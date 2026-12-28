@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Plus, Upload } from "lucide-react";
-import { CUSTOMER_TYPE_LABELS, CUSTOMER_TYPES, formatINR, labelOf, SEGMENTS, type CustomerType } from "@gc/shared";
+import { CUSTOMER_TYPE_LABELS, CUSTOMER_TYPES, labelOf, SEGMENTS, type CustomerType } from "@gc/shared";
 import { PageHeader } from "@/components/common/page-header";
 import { DataTable } from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -20,9 +20,6 @@ export interface PartyRow {
   gstin: string | null;
   stateCode: string;
   city: string | null;
-  creditLimitPaise: number;
-  creditDays: number;
-  openingBalancePaise: number;
   isActive: boolean;
 }
 
@@ -66,8 +63,6 @@ export function PartyList({ kind }: { kind: "CUSTOMER" | "SUPPLIER" }) {
           { accessorKey: "phone", header: "Phone" },
           { accessorKey: "city", header: "City", meta: { sortKey: "city" } },
           { accessorKey: "gstin", header: "GSTIN", meta: { className: "font-mono text-[12px]" } },
-          { accessorKey: "creditLimitPaise", header: "Credit limit", meta: { align: "right", exportValue: (r) => r.creditLimitPaise / 100 }, cell: ({ row }) => (row.original.creditLimitPaise ? formatINR(row.original.creditLimitPaise) : "—") },
-          { accessorKey: "creditDays", header: "Credit days", meta: { align: "right" } },
           {
             accessorKey: "isActive",
             header: "Status",

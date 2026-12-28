@@ -74,6 +74,7 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
   const addingRef = useRef(false);
   // focus coming back from the form, with the new record picked: don't pop the list open again
   const quietFocus = useRef(false);
+  const focused = useRef(false);
 
   const selected = useQuery({
     queryKey: [p.endpoint, "one", p.value],
@@ -152,7 +153,8 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
         found.items.find((i) => p.getLabel(i).trim().toLowerCase() === wanted.toLowerCase()) ??
         (p.isMatch ? found.items.find((i) => p.isMatch!(i, typed)) : undefined);
       if (exact) return pick(exact);
-      if (canAdd && fromEnter) {
+      // (moved on to another box while this was looking it up: treat it as leaving the box)
+      if (canAdd && fromEnter && focused.current) {
         // nothing like it: add it; close matches: show them first, with "+ New …" under them
         if (!found.items.length) startAdd(typed);
         else {
@@ -230,11 +232,13 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
               setHi(-1);
             }}
             onFocus={(e) => {
+              focused.current = true;
               if (quietFocus.current) quietFocus.current = false;
               else setOpen(true);
               e.currentTarget.select();
             }}
             onBlur={() => {
+              focused.current = false;
               // leaving for the "+ New …" form is not leaving the box
               if (!addingRef.current) void commit();
             }}

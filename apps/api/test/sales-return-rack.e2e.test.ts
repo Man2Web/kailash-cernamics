@@ -34,14 +34,12 @@ describe("sales return: stock goes back to its original position (godown, shade 
     );
     Object.assign(ids, { tile: tile.id, batch: batch.id, rackA: rackA.id, rackB: rackB.id, customer: customer.id });
 
-    // sell 28 pcs: the ledger takes the largest rack first → 20 from B, 8 from A
-    const order = await owner.post("/api/sales-orders", { partyId: customer.id, confirm: true, lines: [{ productId: tile.id, qtyPcs: 28, priceBasis: "PER_UNIT", enteredRatePaise: 50000 }] });
+    // send 28 pcs: the ledger takes the largest rack first → 20 from B, 8 from A
+    const order = await owner.post("/api/sales-orders", { partyId: customer.id, route: "DISPATCH", lines: [{ productId: tile.id, qtyPcs: 28 }] });
     expect(order.status, JSON.stringify(order.body)).toBe(201);
-    const draft = await owner.post(`/api/sales-orders/${order.body.id}/invoice`);
-    expect((await owner.post(`/api/invoices/${draft.body.id}/post`)).status).toBe(201);
-    const inv = (await owner.get(`/api/invoices/${draft.body.id}`)).body;
-    ids.invoice = inv.id;
-    ids.line = inv.lines[0].id;
+    ids.challan = order.body.deliveries[0].id;
+    expect((await owner.post(`/api/challans/${ids.challan}/dispatch`, { vehicleNo: "TN 37 AB 1234" })).status).toBe(201);
+    ids.line = (await owner.get(`/api/challans/${ids.challan}`)).body.lines[0].id;
   });
 
   afterAll(async () => {
@@ -54,7 +52,7 @@ describe("sales return: stock goes back to its original position (godown, shade 
   });
 
   it("a saleable return refills the racks it came from, not a loose pile", async () => {
-    const r = await owner.post("/api/sales-returns", { invoiceId: ids.invoice, reason: "Extra boxes", lines: [{ invoiceLineId: ids.line, qtyPcs: 24, toStockType: "SALEABLE" }] });
+    const r = await owner.post("/api/sales-returns", { challanId: ids.challan, reason: "Extra boxes", lines: [{ lineId: ids.line, qtyPcs: 24, toStockType: "SALEABLE" }] });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     // 20 back to B (drawn first), 4 back to A
     expect(await onRack(ids.rackB)).toBe(20);
@@ -64,12 +62,12 @@ describe("sales return: stock goes back to its original position (godown, shade 
 
   it("a second return only fills what is still missing on each rack; damaged goes to damaged stock", async () => {
     const r = await owner.post("/api/sales-returns", {
-      invoiceId: ids.invoice,
-      lines: [{ invoiceLineId: ids.line, qtyPcs: 2, toStockType: "SALEABLE" }],
+      challanId: ids.challan,
+      lines: [{ lineId: ids.line, qtyPcs: 2, toStockType: "SALEABLE" }],
     });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     expect(await onRack(ids.rackA)).toBe(10);
-    const d = await owner.post("/api/sales-returns", { invoiceId: ids.invoice, lines: [{ invoiceLineId: ids.line, qtyPcs: 2, toStockType: "DAMAGED" }] });
+    const d = await owner.post("/api/sales-returns", { challanId: ids.challan, lines: [{ lineId: ids.line, qtyPcs: 2, toStockType: "DAMAGED" }] });
     expect(d.status, JSON.stringify(d.body)).toBe(201);
     expect(await onRack(null, "DAMAGED")).toBe(2);
     expect(await onRack(ids.rackA)).toBe(10);

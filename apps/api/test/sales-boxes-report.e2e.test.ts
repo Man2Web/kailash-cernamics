@@ -7,15 +7,13 @@ describe("reports: sales in boxes by employee, day, month, year, warehouse and b
   let owner: Awaited<ReturnType<typeof loginAs>>;
   const ids: Record<string, string> = {};
 
-  /** order → invoice → post; returns the invoice id */
-  const sell = async (_date: string, lines: { productId: string; qtyPcs: number }[]) => {
-    const order = await owner.post("/api/sales-orders", { partyId: ids.customer, confirm: true, lines: lines.map((l) => ({ ...l, priceBasis: "PER_UNIT", enteredRatePaise: 50000 })) });
+  /** order → dispatch → sent; returns the delivery id */
+  const sell = async (lines: { productId: string; qtyPcs: number }[]) => {
+    const order = await owner.post("/api/sales-orders", { partyId: ids.customer, route: "DISPATCH", lines });
     expect(order.status, JSON.stringify(order.body)).toBe(201);
-    const draft = await owner.post(`/api/sales-orders/${order.body.id}/invoice`);
-    expect(draft.status, JSON.stringify(draft.body)).toBe(201);
-    const posted = await owner.post(`/api/invoices/${draft.body.id}/post`);
-    expect(posted.status, JSON.stringify(posted.body)).toBe(201);
-    return draft.body.id as string;
+    const challan = order.body.deliveries[0].id as string;
+    expect((await owner.post(`/api/challans/${challan}/dispatch`, { vehicleNo: "TN 37 AB 1234" })).status).toBe(201);
+    return challan;
   };
   const run = async (name: string, extra = "") =>
     (await owner.get(`/api/reports/${name}?from=2026-03-01T00:00:00%2B05:30&to=2026-12-31T00:00:00%2B05:30${extra}`)).body;
@@ -42,12 +40,13 @@ describe("reports: sales in boxes by employee, day, month, year, warehouse and b
     });
     Object.assign(ids, { tile: tile.id, wc: wc.id, kaj: kaj.id, hw: hw.id });
     const sales: [string, string][] = [
-      ["2026-03-20", await sell("2026-03-20", [{ productId: tile.id, qtyPcs: 40 }])], // FY 2025-26: 10 boxes
-      ["2026-12-05", await sell("2026-12-05", [{ productId: tile.id, qtyPcs: 22 }, { productId: wc.id, qtyPcs: 2 }])], // 5.5 boxes + 2 units
-      ["2026-12-05", await sell("2026-12-05", [{ productId: tile.id, qtyPcs: 8 }])], // 2 boxes
+      ["2026-03-20", await sell([{ productId: tile.id, qtyPcs: 40 }])], // FY 2025-26: 10 boxes
+      ["2026-12-05", await sell([{ productId: tile.id, qtyPcs: 22 }, { productId: wc.id, qtyPcs: 2 }])], // 5.5 boxes + 2 units
+      ["2026-12-05", await sell([{ productId: tile.id, qtyPcs: 8 }])], // 2 boxes
     ];
-    // back-date after posting, so the credit check on later orders does not see an old overdue bill
-    for (const [date, id] of sales) await p.invoice.update({ where: { id }, data: { date: new Date(`${date}T10:00:00+05:30`) } });
+    for (const [date, id] of sales) await p.dispatch.updateMany({ where: { challanId: id }, data: { dispatchedAt: new Date(`${date}T10:00:00+05:30`) } });
+    // ordered but not sent yet: not a sale until it leaves
+    await owner.post("/api/sales-orders", { partyId: ids.customer, route: "DISPATCH", lines: [{ productId: tile.id, qtyPcs: 40 }] });
   });
 
   afterAll(async () => {
@@ -61,7 +60,7 @@ describe("reports: sales in boxes by employee, day, month, year, warehouse and b
 
   it("counts tiles in boxes and sanitary in units, per day, month and financial year", async () => {
     const day = await run("boxes-by-day");
-    expect(day.rows.map((r: any) => [r.name, r.invoices, r.boxes, r.units])).toEqual([
+    expect(day.rows.map((r: any) => [r.name, r.deliveries, r.boxes, r.units])).toEqual([
       ["2026-12-05", 2, 7.5, 2],
       ["2026-03-20", 1, 10, 0],
     ]);
@@ -79,7 +78,7 @@ describe("reports: sales in boxes by employee, day, month, year, warehouse and b
     expect(wh.rows).toHaveLength(1);
     expect(wh.rows[0].boxes).toBe(17.5);
     const emp = await run("boxes-by-salesperson");
-    // the invoices record who sold them, so nothing lands under "Not set"
+    // the orders record who sold them, so nothing lands under "Not set"
     expect(emp.rows.map((r: any) => [r.name, r.boxes])).toEqual([[expect.not.stringMatching(/Not set/), 17.5]]);
     const me = emp.options.salespersonId.find((o: any) => o.label === emp.rows[0].name);
     expect((await run("boxes-by-day", `&salespersonId=${me.value}`)).totals.boxes).toBe(17.5);

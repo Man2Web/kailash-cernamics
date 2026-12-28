@@ -7,7 +7,7 @@ describe("accounts: receipts, cheques, payments, outstanding", () => {
   let f: Awaited<ReturnType<typeof fixtures>>;
   let owner: Awaited<ReturnType<typeof loginAs>>;
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ finance: true });
     f = await fixtures(t.prisma, t.base.branch.id);
     owner = await loginAs(t.app);
   });

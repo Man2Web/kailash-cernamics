@@ -3,19 +3,17 @@
 import Link from "next/link";
 import {
   AlertTriangle,
-  Boxes,
   CalendarClock,
   CheckCheck,
+  ClipboardList,
   FilePlus2,
-  HandCoins,
-  IndianRupee,
   PackageX,
-  ReceiptIndianRupee,
-  RefreshCcw,
   TrendingUp,
+  Truck,
   UserPlus,
+  Warehouse,
 } from "lucide-react";
-import { formatBoxes, formatDateTime, formatINR, labelOf } from "@gc/shared";
+import { formatBoxes, formatIndian, labelOf } from "@gc/shared";
 import { PageHeader, Section } from "@/components/common/page-header";
 import { EmptyState, ErrorState, LoadingPage } from "@/components/common/states";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -25,30 +23,31 @@ import { AttendanceTodayCard } from "@/components/office/attendance-today-card";
 import { useApi } from "@/lib/api";
 import { useSession } from "@/lib/session";
 
+interface Qty {
+  boxes: number;
+  units: number;
+  sqft: number;
+}
+
 interface Dashboard {
-  salesTodayPaise: number;
-  invoicesToday: number;
-  salesMonthPaise: number;
-  invoicesMonth: number;
-  receiptsTodayPaise: number;
-  outstandingPaise: number;
-  overduePaise: number;
-  stockValuePaise: number | null;
+  ordersToday: number;
+  ordersMonth: number;
+  sentToday: Qty;
+  sentMonth: Qty;
+  reservedOrders: number;
+  toDispatch: number;
+  onTheWay: number;
   pendingApprovals: number;
-  tally: { pending: number; failed: number; agents: number; silentAgents: string[]; lastSeenAt: string | null } | null;
-  topBrands: { name: string; valuePaise: number }[];
+  topBrands: { name: string; boxes: number }[];
   lowStockCount: number;
   lowStock: { id: string; sku: string; name: string; reorderLevelPcs: number; availablePcs: number; pcsPerBox: number | null }[];
   followups: { id: string; dueAt: string; notes: string | null; lead: { id: string; name: string; phone: string | null; status: string } }[];
 }
 
-/** Compact rupees for tiles: ₹12.4 L, ₹1.2 Cr. */
-function short(paise: number) {
-  const r = paise / 100;
-  if (Math.abs(r) >= 1e7) return `₹${(r / 1e7).toFixed(2)} Cr`;
-  if (Math.abs(r) >= 1e5) return `₹${(r / 1e5).toFixed(2)} L`;
-  return formatINR(paise).replace(/\.00$/, "");
-}
+const boxes = (n: number) => `${formatIndian(n, 0)} ${Math.round(n) === 1 ? "box" : "boxes"}`;
+const orders = (n: number) => `${formatIndian(n, 0)} order${n === 1 ? "" : "s"}`;
+/** "310 sq ft · 4 units" */
+const alsoSent = (q: Qty) => [q.sqft > 0 && `${formatIndian(q.sqft, 0)} sq ft`, q.units > 0 && `${formatIndian(q.units, 0)} units`].filter(Boolean).join(" · ");
 
 export default function DashboardPage() {
   const { user, branch, can, on } = useSession();
@@ -67,14 +66,11 @@ export default function DashboardPage() {
           </Link>
         </Button>
       )}
-      {on("sales.invoices") && can("invoice.write") && (
+      {on("sales.orders") && can("order.write") && (
         <Button asChild size="sm" variant="secondary">
-          <Link href="/sales/invoices/new">New invoice</Link>
-        </Button>
-      )}
-      {on("accounts.receipts") && can("receipt.write") && (
-        <Button asChild size="sm" variant="secondary">
-          <Link href="/accounts/receipts/new">New receipt</Link>
+          <Link href="/sales/orders/new">
+            <ClipboardList className="size-4" /> New sales order
+          </Link>
         </Button>
       )}
       {on("crm.leads") && can("crm.write") && (
@@ -90,41 +86,27 @@ export default function DashboardPage() {
   if (q.isLoading) return <LoadingPage />;
   if (q.isError || !q.data) return <ErrorState error={q.error} retry={() => q.refetch()} />;
   const d = q.data;
-  const tallyTone = !d.tally ? "gray" : d.tally.failed > 0 || d.tally.silentAgents.length ? "red" : d.tally.pending > 0 ? "orange" : "green";
 
   return (
     <>
       <PageHeader title={`${greeting}, ${user.name.split(" ")[0]}`} description={branch ? `${branch.name} (${branch.code})` : undefined} actions={actions} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {on("sales") && <KpiTile label="Sales today" value={short(d.salesTodayPaise)} sub={`${d.invoicesToday} invoice${d.invoicesToday === 1 ? "" : "s"} · collected ${short(d.receiptsTodayPaise)}`} icon={IndianRupee} tone="green" href="/sales/invoices" />}
-        {on("sales") && <KpiTile label="Sales this month" value={short(d.salesMonthPaise)} sub={`${d.invoicesMonth} invoices`} icon={TrendingUp} tone="blue" href="/reports" />}
-        {on("accounts") && <KpiTile label="Outstanding" value={short(d.outstandingPaise)} sub={<span className={d.overduePaise ? "text-ios-red" : undefined}>{short(d.overduePaise)} overdue</span>} icon={HandCoins} tone={d.overduePaise ? "orange" : "teal"} href="/accounts/outstanding" />}
-        {!on("inventory") ? null : d.stockValuePaise !== null ? (
-          <KpiTile label="Stock value (landed)" value={short(d.stockValuePaise)} sub={`${d.lowStockCount} items low`} icon={Boxes} tone="indigo" href="/inventory/stock" />
-        ) : (
-          <KpiTile label="Low stock items" value={d.lowStockCount} sub="at or below reorder level" icon={PackageX} tone="orange" href="/inventory/low-stock" />
-        )}
-        <KpiTile label="Pending approvals" value={d.pendingApprovals} sub="discount, credit, stock" icon={CheckCheck} tone={d.pendingApprovals ? "orange" : "gray"} href="/approvals" />
-        {d.tally && (
-          <KpiTile
-            label="Tally sync"
-            value={d.tally.failed ? `${d.tally.failed} failed` : d.tally.pending ? `${d.tally.pending} pending` : "Up to date"}
-            sub={d.tally.agents ? (d.tally.silentAgents.length ? `Agent silent: ${d.tally.silentAgents.join(", ")}` : `Agent seen ${formatDateTime(d.tally.lastSeenAt)}`) : "No agent set up"}
-            icon={RefreshCcw}
-            tone={tallyTone}
-            href="/settings/tally"
-          />
-        )}
+        {on("sales.orders") && <KpiTile label="Orders today" value={formatIndian(d.ordersToday, 0)} sub={`${orders(d.ordersMonth)} this month`} icon={ClipboardList} tone="green" href="/sales/orders" />}
+        {on("sales.challans") && <KpiTile label="Sent today" value={boxes(d.sentToday.boxes)} sub={alsoSent(d.sentToday) || "nothing sent yet"} icon={Truck} tone="blue" href="/sales/challans" />}
+        {on("sales.challans") && <KpiTile label="Sent this month" value={boxes(d.sentMonth.boxes)} sub={alsoSent(d.sentMonth) || undefined} icon={TrendingUp} tone="indigo" href="/reports" />}
+        {on("sales.challans") && <KpiTile label="To dispatch" value={d.toDispatch} sub={`${d.onTheWay} on the way`} icon={Truck} tone={d.toDispatch ? "orange" : "gray"} href="/sales/challans" />}
+        {on("sales.orders") && <KpiTile label="Reserved for customers" value={orders(d.reservedOrders)} sub="not sent to dispatch yet" icon={Warehouse} tone="teal" href="/sales/sold" />}
+        {on("inventory") && <KpiTile label="Low stock items" value={d.lowStockCount} sub="at or below reorder level" icon={PackageX} tone="orange" href="/inventory/low-stock" />}
+        <KpiTile label="Pending approvals" value={d.pendingApprovals} sub="stock adjustments and breakage" icon={CheckCheck} tone={d.pendingApprovals ? "orange" : "gray"} href="/approvals" />
         {on("crm") && <KpiTile label="Follow-ups due" value={d.followups.length} sub="today and overdue" icon={CalendarClock} tone={d.followups.length ? "blue" : "gray"} href="/crm/followups" />}
-        {on("accounts") && <KpiTile label="Receipts today" value={short(d.receiptsTodayPaise)} icon={ReceiptIndianRupee} tone="teal" href="/accounts/receipts" />}
       </div>
 
       {on("office") && <AttendanceTodayCard />}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         {on("sales") && <Section title="Top brands this month">
-          {d.topBrands.length ? <BarList items={d.topBrands.map((b) => ({ name: b.name, value: b.valuePaise }))} format={short} /> : <EmptyState title="No sales yet this month" className="py-6" />}
+          {d.topBrands.length ? <BarList items={d.topBrands.map((b) => ({ name: b.name, value: b.boxes }))} format={boxes} /> : <EmptyState title="Nothing sent yet this month" className="py-6" />}
         </Section>}
         {on("inventory") && <Section title="Low stock" actions={<Link href="/inventory/low-stock" className="text-[13px] text-tint hover:underline">View all</Link>}>
           {d.lowStock.length ? (

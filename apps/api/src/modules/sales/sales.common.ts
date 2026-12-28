@@ -142,6 +142,10 @@ export async function pickBatch(
   });
 }
 
+/** One change to an order at a time. Lock the order before its delivery, so two changes never wait on each other. */
+export const lockOrder = (tx: Tx, id: string) => tx.$queryRaw`SELECT id FROM sales_order WHERE id = ${id} FOR UPDATE`;
+export const lockChallan = (tx: Tx, id: string) => tx.$queryRaw`SELECT id FROM delivery_challan WHERE id = ${id} FOR UPDATE`;
+
 export function addDays(d: Date, days: number) {
   return new Date(d.getTime() + days * 86_400_000);
 }

@@ -9,7 +9,7 @@ describe("go-live imports and checklist", () => {
   let customerId: string;
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ finance: true });
     owner = await loginAs(t.app);
     const brand = await t.prisma.brand.create({ data: { name: "GL Brand" } });
     const tiles = await t.prisma.category.create({ data: { name: "GL Tiles", type: "TILE" } });

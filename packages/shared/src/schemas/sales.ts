@@ -168,6 +168,22 @@ export const salesQuotationStatusSchema = z.object({ status: z.enum(["SENT", "AC
 const customerHoldNote = z.string().trim().max(500, "Hold note is too long").optional().nullable();
 const customerHoldDays = z.coerce.number().int().min(1, "Hold days must be at least 1").max(365, "Hold days can be at most 365").optional().nullable();
 
+/** Where a saved order goes: held for the customer, on to the godown's dispatch list, or not decided yet. */
+export const ORDER_ROUTES = ["DRAFT", "RESERVE", "DISPATCH"] as const;
+export type OrderRoute = (typeof ORDER_ROUTES)[number];
+
+/** Where an order stands, as people see it. */
+export const ORDER_STAGES = ["DRAFT", "RESERVED", "TO_DISPATCH", "PART_DISPATCHED", "DISPATCHED", "DELIVERED", "CANCELLED"] as const;
+export type OrderStage = (typeof ORDER_STAGES)[number];
+
+export const salesOrderLineSchema = z.object({
+  productId: z.string().min(1, "Product is required"),
+  batchId: optId,
+  godownId: optId,
+  qtyPcs: z.coerce.number().int().positive("Quantity must be more than 0"),
+});
+
+/** A sales order carries no amounts: prices stay on the quotation. */
 export const salesOrderSchema = z.object({
   partyId: z.string().min(1, "Customer is required"),
   siteId: optId,
@@ -177,13 +193,11 @@ export const salesOrderSchema = z.object({
   deliveryDate: z.coerce.date().optional().nullable(),
   placeOfSupply: z.string().regex(/^[0-9]{2}$/).optional().nullable(),
   notes: z.string().max(2000).optional().nullable(),
-  transportPaise: paise.default(0),
-  loadingPaise: paise.default(0),
   customerHoldNote,
   customerHoldDays,
-  lines: z.array(salesLineSchema).min(1, "Add at least one line"),
-  /** confirm right away: discount/credit checks + batch reservation */
-  confirm: z.boolean().default(false),
+  lines: z.array(salesOrderLineSchema).min(1, "Add at least one line"),
+  /** RESERVE holds the stock for the customer; DISPATCH also puts everything on a delivery for the godown to send */
+  route: z.enum(ORDER_ROUTES).default("DRAFT"),
 });
 export type SalesOrderInput = z.infer<typeof salesOrderSchema>;
 
@@ -222,6 +236,17 @@ export type SalesInvoiceInput = z.infer<typeof salesInvoiceSchema>;
 
 export const salesCancelSchema = z.object({ reason: z.string().trim().min(3, "Give a reason").max(500) });
 
+/** Send a reserved order, or part of it, to dispatch. Without lines, everything still reserved goes. */
+export const salesOrderDispatchSchema = z.object({
+  date: z.coerce.date().optional(),
+  notes: z.string().max(1000).optional().nullable(),
+  lines: z
+    .array(z.object({ orderLineId: z.string().min(1), qtyPcs: z.coerce.number().int().positive() }))
+    .optional(),
+});
+export type SalesOrderDispatchInput = z.infer<typeof salesOrderDispatchSchema>;
+
+/** A delivery for goods billed on an older invoice (their stock already went out with the invoice). */
 export const salesChallanSchema = z.object({
   invoiceId: z.string().min(1, "Pick a posted invoice"),
   date: z.coerce.date().optional(),
@@ -236,25 +261,27 @@ export const salesDispatchSchema = z.object({
   vehicleNo: z.string().trim().max(20).optional().nullable(),
   driverName: z.string().trim().max(80).optional().nullable(),
   driverPhone: z.string().trim().max(20).optional().nullable(),
-  loadingPaise: paise.default(0),
-  unloadingPaise: paise.default(0),
   notes: z.string().max(1000).optional().nullable(),
 });
 
 export const salesDeliverSchema = z.object({ podPhoto: z.string().max(500).optional().nullable(), deliveredAt: z.coerce.date().optional() });
 
-export const salesReturnSchema = z.object({
-  invoiceId: z.string().min(1, "Pick an invoice"),
-  date: z.coerce.date().optional(),
-  reason: z.string().trim().max(500).optional().nullable(),
-  lines: z
-    .array(
-      z.object({
-        invoiceLineId: z.string().min(1),
-        qtyPcs: z.coerce.number().int().positive(),
-        toStockType: z.enum(STOCK_TYPES).refine((v) => v === "SALEABLE" || v === "DAMAGED", "Return to saleable or damaged"),
-      }),
-    )
-    .min(1, "Add at least one line"),
-});
+/** Goods come back from a delivery or, for older sales, from an invoice. lineId is that document's line. */
+export const salesReturnSchema = z
+  .object({
+    challanId: optId,
+    invoiceId: optId,
+    date: z.coerce.date().optional(),
+    reason: z.string().trim().max(500).optional().nullable(),
+    lines: z
+      .array(
+        z.object({
+          lineId: z.string().min(1),
+          qtyPcs: z.coerce.number().int().positive(),
+          toStockType: z.enum(STOCK_TYPES).refine((v) => v === "SALEABLE" || v === "DAMAGED", "Return to saleable or damaged"),
+        }),
+      )
+      .min(1, "Add at least one line"),
+  })
+  .refine((v) => !!v.challanId !== !!v.invoiceId, { message: "Pick the delivery the goods came from", path: ["challanId"] });
 export type SalesReturnInput = z.infer<typeof salesReturnSchema>;

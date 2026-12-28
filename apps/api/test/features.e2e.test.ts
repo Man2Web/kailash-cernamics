@@ -1,15 +1,54 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
-import { ALL_FEATURE_KEYS, FEATURE_KEYS, FEATURE_PART_KEYS } from "@gc/shared";
+import { ALL_FEATURE_KEYS, FEATURE_KEYS, FEATURE_PART_KEYS, isFinanceFeature } from "@gc/shared";
 import { createTestApp, loginAs, TestCtx } from "./helpers";
 
+describe("finance is not part of the app", () => {
+  let t: TestCtx;
+  let owner: Awaited<ReturnType<typeof loginAs>>;
+  beforeAll(async () => {
+    t = await createTestApp();
+    owner = await loginAs(t.app);
+  });
+  afterAll(async () => {
+    await t.app.close();
+  });
+
+  it("its modules are off, cannot be switched on, and quotations are not one of them", async () => {
+    const f = (await owner.get("/api/features")).body;
+    for (const k of ALL_FEATURE_KEYS) expect(f[k], k).toBe(!isFinanceFeature(k));
+    for (const k of ["sales.quotations", "sales.orders", "sales.challans", "sales.returns", "purchase.grn", "catalogue"]) if (k in f) expect(f[k], k).toBe(true);
+    const on = await owner.put("/api/features", { accounts: true, "sales.invoices": true, tally: true });
+    expect(on.body).toMatchObject({ accounts: false, "sales.invoices": false, tally: false });
+    expect(await t.prisma.setting.count({ where: { key: { in: ["feature.accounts", "feature.sales.invoices", "feature.tally"] } } })).toBe(0);
+  });
+
+  it("its routes are refused for everyone, the Super Admin included", async () => {
+    for (const path of ["/api/invoices", "/api/credit-notes", "/api/receipts", "/api/payments", "/api/outstanding", "/api/purchase-invoices", "/api/debit-notes", "/api/schemes", "/api/breakage-claims", "/api/influencer-payouts", "/api/tally/sync"]) {
+      const res = await owner.get(path);
+      expect(res.status, path).toBe(403);
+      expect(res.body.message, path).toMatch(/not part of this app|permission/);
+    }
+    expect((await owner.post("/api/invoices", {})).status).toBe(403);
+    for (const path of ["/api/quotations", "/api/sales-orders", "/api/challans", "/api/sales-returns", "/api/purchase-orders", "/api/grns", "/api/price-lists"]) expect((await owner.get(path)).status, path).toBe(200);
+  });
+
+  it("customer credit terms are neither shown nor changed", async () => {
+    const p = await t.prisma.party.create({ data: { type: "CUSTOMER", name: "Old Terms", stateCode: "33", creditDays: 30, creditLimitPaise: 5_000_000n, openingBalancePaise: 1000n } });
+    expect(JSON.stringify((await owner.get(`/api/parties/${p.id}`)).body)).not.toMatch(/Paise/);
+    expect((await owner.patch(`/api/parties/${p.id}`, { type: "CUSTOMER", name: "Old Terms Ltd", stateCode: "33", segment: "RETAIL", creditDays: 0, creditLimitPaise: 0, openingBalancePaise: 0 })).status).toBe(200);
+    expect(await t.prisma.party.findUniqueOrThrow({ where: { id: p.id } })).toMatchObject({ name: "Old Terms Ltd", creditDays: 30, creditLimitPaise: 5_000_000n, openingBalancePaise: 1000n });
+  });
+});
+
+// Finance is switched on here so that every switch can be tried.
 describe("module on/off switches (Super Admin only)", () => {
   let t: TestCtx;
   let owner: Awaited<ReturnType<typeof loginAs>>;
   let manager: Awaited<ReturnType<typeof loginAs>>;
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ finance: true });
     owner = await loginAs(t.app);
     manager = await loginAs(t.app, "manager@kailashceramics.com");
   });
@@ -82,13 +121,11 @@ describe("module on/off switches (Super Admin only)", () => {
     }
   });
 
-  it("Tally off: its pages and the desktop agent are refused and the dashboard hides it, even for the Super Admin", async () => {
-    expect((await owner.get("/api/dashboard")).body.tally).not.toBeNull();
+  it("Tally off: its pages and the desktop agent are refused, even for the Super Admin", async () => {
     await owner.put("/api/features", { tally: false });
     expect((await owner.get("/api/tally/sync")).status).toBe(403);
     const agent = await request(t.app.getHttpServer()).get("/api/tally/queue").set("X-Agent-Key", "gcta_anything");
     expect(agent.status).toBe(403); // refused as "turned off", not as a bad key
-    expect((await owner.get("/api/dashboard")).body.tally).toBeNull();
     await owner.put("/api/features", { tally: true });
     expect((await owner.get("/api/tally/sync")).status).toBe(200);
   });
@@ -114,9 +151,6 @@ describe("module on/off switches (Super Admin only)", () => {
       expect(res.status).toBe(403);
       expect(res.body.message).toBe("Invoices is turned off by the Super Admin.");
     }
-    // creating an invoice from an order is an invoice action too
-    const fromOrder = await owner.post("/api/sales-orders/00000000-0000-0000-0000-000000000000/invoice", {});
-    expect(fromOrder.status).toBe(403);
     // the other sales parts keep working
     for (const path of ["/api/quotations", "/api/sales-orders", "/api/challans", "/api/sales-returns"]) expect((await owner.get(path)).status, path).toBe(200);
     // and so does everything outside Sales
@@ -158,6 +192,11 @@ describe("module on/off switches (Super Admin only)", () => {
     expect((await owner.post("/api/leads/00000000-0000-0000-0000-000000000000/convert", {})).status).toBe(403);
     expect((await owner.get("/api/leads")).status).toBe(200);
     await owner.put("/api/features", { "sales.quotations": true });
+    // sending an order to dispatch makes a delivery
+    await owner.put("/api/features", { "sales.challans": false });
+    expect((await owner.post("/api/sales-orders/00000000-0000-0000-0000-000000000000/dispatch", {})).status).toBe(403);
+    expect((await owner.post("/api/sales-orders/00000000-0000-0000-0000-000000000000/reserve", {})).status).toBe(404);
+    await owner.put("/api/features", { "sales.challans": true });
   });
 
   it("parts of the other modules switch separately too", async () => {

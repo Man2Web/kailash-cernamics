@@ -16,7 +16,6 @@ interface Branch {
   city: string | null;
   stateCode: string;
   gstin: string | null;
-  tallyCompanyName: string | null;
   isActive: boolean;
   godowns: { id: string }[];
 }
@@ -61,14 +60,13 @@ const branches: MasterConfig<Branch> = {
   // the branch switcher and header come from the signed-in session, so refresh it after a change
   alsoRefresh: ["/auth/me"],
   deleteConfirm: (b) =>
-    `Delete branch ${b.code} · ${b.name}?\n\nIts godowns and racks are removed and staff lose access to it. Its invoices, GRNs and stock history are kept for records. This cannot be undone here.\n\nA branch that still holds stock, or the only active branch, cannot be deleted.`,
+    `Delete branch ${b.code} · ${b.name}?\n\nIts godowns and racks are removed and staff lose access to it. Its orders, GRNs and stock history are kept for records. This cannot be undone here.\n\nA branch that still holds stock, or the only active branch, cannot be deleted.`,
   columns: [
     { accessorKey: "code", header: "Code", meta: { sortKey: "code", className: "font-mono" } },
     { accessorKey: "name", header: "Name", cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
     { accessorKey: "city", header: "City" },
     { accessorKey: "stateCode", header: "State" },
     { accessorKey: "gstin", header: "GSTIN", meta: { className: "font-mono text-[12px]" } },
-    { accessorKey: "tallyCompanyName", header: "Tally company" },
     { id: "godowns", header: "Godowns", cell: ({ row }) => row.original.godowns?.length ?? 0, meta: { align: "right" } },
     activeCol,
   ],
@@ -80,7 +78,6 @@ const branches: MasterConfig<Branch> = {
     { name: "stateCode", label: "State code", type: "select", options: stateOptions, required: true },
     { name: "gstin", label: "GSTIN", type: "text" },
     { name: "phone", label: "Phone", type: "tel" },
-    { name: "tallyCompanyName", label: "Tally company name", type: "text" },
     { name: "address", label: "Address", type: "textarea" },
     { name: "isActive", label: "Active", type: "switch" },
   ],
@@ -160,7 +157,7 @@ export default function BranchesPage() {
   }, []);
   return (
     <>
-      <PageHeader title="Branches & godowns" description="Branches (GSTIN, state, Tally company), godowns and showrooms, racks and document number series." />
+      <PageHeader title="Branches & godowns" description="Branches (GSTIN, state), godowns and showrooms, racks and document number series." />
       <div className="mb-3 inline-flex flex-wrap gap-1 rounded-lg bg-fill p-1">
         {Object.entries(TABS).map(([k, label]) => (
           <button

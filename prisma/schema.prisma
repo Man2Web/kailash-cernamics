@@ -1224,6 +1224,7 @@ model SalesOrder {
   updatedBy        String?
   deletedAt        DateTime?
   invoices         Invoice[]
+  challans         DeliveryChallan[]
 
   @@index([branchId, number])
   @@map("sales_order")
@@ -1239,7 +1240,8 @@ model SalesOrderLine {
   batch        Batch?     @relation(fields: [batchId], references: [id])
   godownId     String?
   qtyPcs       Int
-  invoicedPcs  Int        @default(0)
+  /// pieces that have left the godown for this line: sent on a delivery, or billed on an old invoice
+  outPcs       Int        @default(0) @map("invoicedPcs")
   ratePaise    BigInt
   discountPct  Float      @default(0)
   gstRate      Float
@@ -1349,7 +1351,9 @@ model DeliveryChallan {
   date         DateTime
   invoiceId    String?
   invoice      Invoice?      @relation(fields: [invoiceId], references: [id])
+  /// set on deliveries made from a sales order; stock goes out when the delivery is sent
   salesOrderId String?
+  salesOrder   SalesOrder?   @relation(fields: [salesOrderId], references: [id])
   partyId      String
   party        Party         @relation(fields: [partyId], references: [id])
   siteId       String?
@@ -1357,12 +1361,15 @@ model DeliveryChallan {
   notes        String?
   lines        ChallanLine[]
   dispatches   Dispatch[]
+  returns      SalesReturn[]
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   createdBy    String?
   updatedBy    String?
   deletedAt    DateTime?
 
+  @@index([salesOrderId])
+  @@index([branchId, date])
   @@map("delivery_challan")
 }
 
@@ -1376,12 +1383,15 @@ model ChallanLine {
   batch     Batch?          @relation(fields: [batchId], references: [id])
   godownId  String?
   qtyPcs    Int
+  /// the sales order line this delivery fulfils
+  orderLineId String?
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
   createdBy String?
   updatedBy String?
   deletedAt DateTime?
 
+  @@index([orderLineId])
   @@map("challan_line")
 }
 
@@ -1433,8 +1443,11 @@ model SalesReturn {
   branchId   String
   number     String
   date       DateTime
-  invoiceId  String
-  invoice    Invoice           @relation(fields: [invoiceId], references: [id])
+  /// goods come back from a delivery (challanId) or, for older sales, from an invoice
+  invoiceId  String?
+  invoice    Invoice?          @relation(fields: [invoiceId], references: [id])
+  challanId  String?
+  challan    DeliveryChallan?  @relation(fields: [challanId], references: [id])
   partyId    String
   party      Party             @relation(fields: [partyId], references: [id])
   status     DocStatus         @default(POSTED)
@@ -1455,6 +1468,7 @@ model SalesReturnLine {
   returnId      String
   salesReturn   SalesReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
   invoiceLineId String?
+  challanLineId String?
   productId     String
   product       Product     @relation(fields: [productId], references: [id])
   batchId       String
@@ -1462,7 +1476,7 @@ model SalesReturnLine {
   godownId      String
   qtyPcs        Int
   toStockType   StockType   @default(SALEABLE)
-  ratePaise     BigInt
+  ratePaise     BigInt      @default(0)
   taxablePaise  BigInt      @default(0)
   taxPaise      BigInt      @default(0)
   amountPaise   BigInt      @default(0)

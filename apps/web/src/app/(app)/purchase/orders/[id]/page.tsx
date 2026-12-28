@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { use } from "react";
-import { formatDate, formatINR } from "@gc/shared";
+import { formatDate } from "@gc/shared";
 import { InfoGrid, PageHeader, Section } from "@/components/common/page-header";
 import { ErrorState, LoadingPage } from "@/components/common/states";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -18,9 +18,8 @@ interface PO {
   expectedDate: string | null;
   status: string;
   notes: string | null;
-  totalPaise: number;
   supplier: { id: string; name: string; gstin: string | null; phone: string | null };
-  lines: { id: string; qtyPcs: number; receivedPcs: number; ratePaise: number; gstRate: number; amountPaise: number; text: string; receivedText: string; product: { sku: string; name: string } }[];
+  lines: { id: string; qtyPcs: number; receivedPcs: number; text: string; receivedText: string; product: { sku: string; name: string } }[];
 }
 
 export default function PurchaseOrderPage({ params }: { params: Promise<{ id: string }> }) {
@@ -58,21 +57,18 @@ export default function PurchaseOrderPage({ params }: { params: Promise<{ id: st
             { label: "PO date", value: formatDate(po.date) },
             { label: "Expected", value: formatDate(po.expectedDate) || "—" },
             { label: "Supplier GSTIN", value: po.supplier.gstin },
-            { label: "Total (incl. GST)", value: formatINR(po.totalPaise) },
+            { label: "Phone", value: po.supplier.phone },
           ]}
         />
         {po.notes && <p className="mt-3 text-[13px] text-muted-foreground">{po.notes}</p>}
       </Section>
       <Section title="Items">
-        <LinesTable head={["Product", "Ordered", "Received", "Rate / pc", "GST", "Amount"]}>
+        <LinesTable head={["Product", "Ordered", "Received"]}>
           {po.lines.map((l) => (
             <tr key={l.id} className="border-b border-border/60">
               <td className="p-2"><div className="font-medium">{l.product.name}</div><div className="text-[12px] text-muted-foreground">{l.product.sku}</div></td>
               <td className="p-2 tabular">{l.text}</td>
               <td className="p-2 tabular">{l.receivedPcs ? l.receivedText : "—"}</td>
-              <td className="p-2 tabular">{formatINR(l.ratePaise)}</td>
-              <td className="p-2 tabular">{l.gstRate}%</td>
-              <td className="p-2 text-right font-medium tabular">{formatINR(l.amountPaise)}</td>
             </tr>
           ))}
         </LinesTable>

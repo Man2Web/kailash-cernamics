@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { GRADES, labelOf, purchaseGrnSchema, splitBoxes, toDateInput } from "@gc/shared";
 import { PageHeader, Section } from "@/components/common/page-header";
-import { FieldShell, FormGrid, MoneyInput, NativeSelect } from "@/components/common/form-fields";
+import { FieldShell, FormGrid, NativeSelect } from "@/components/common/form-fields";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { GodownSelect, isTileProduct, ProductPicker, RackSelect, SupplierPicker, type ProductLite } from "@/components/inventory/pickers";
@@ -33,7 +33,7 @@ interface Line {
   damagedPcs: number;
 }
 
-// No rates on the GRN screen: the API costs each line from its PO line or the product's last purchase.
+// No rates, freight or charges on the GRN screen: goods only.
 const blank = (): Line => ({ poLineId: null, productId: null, product: null, variantId: null, batchNo: "", shadeCode: "", caliber: "", grade: "STANDARD", godownId: null, rackId: null, qtyPcs: 0, damagedPcs: 0 });
 
 /** Pieces per box for the box column; sanitary items count one unit as one box. */
@@ -55,10 +55,6 @@ function GrnForm() {
   const [containerNo, setContainer] = useState("");
   const [invoiceQtyBoxes, setInvoiceQty] = useState("");
   const [godownId, setGodownId] = useState("");
-  const [freightPaise, setFreight] = useState(0);
-  const [unloadingPaise, setUnloading] = useState(0);
-  const [otherChargesPaise, setOther] = useState(0);
-  const [allocationBasis, setBasis] = useState<"VALUE" | "WEIGHT">("VALUE");
   const [poNumber, setPoNumber] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [key] = useState(newIdempotencyKey);
@@ -130,10 +126,6 @@ function GrnForm() {
       truckNo,
       containerNo,
       invoiceQtyBoxes: invoiceBoxes,
-      freightPaise,
-      unloadingPaise,
-      otherChargesPaise,
-      allocationBasis,
       lines: L.plain().map(({ product: _p, ...l }) => l),
     });
     if (!body) return;
@@ -157,7 +149,7 @@ function GrnForm() {
   };
   const ref = useFormKeys<HTMLFormElement>(() => save(false));
 
-  // Enter in the last field of the last line adds a new line instead of jumping to the charges below.
+  // Enter in the last field of the last line adds a new line instead of jumping to the buttons below.
   // Runs in the capture phase so it wins over the form-wide Enter handling of useFormKeys.
   const onLastRowKey = (e: React.KeyboardEvent<HTMLTableRowElement>) => {
     if (e.key !== "Enter" || e.shiftKey) return;
@@ -296,20 +288,6 @@ function GrnForm() {
               </p>
             )}
           </div>
-        </Section>
-
-        <Section title="Freight & charges">
-          <FormGrid cols={4}>
-            <FieldShell label="Freight"><MoneyInput value={freightPaise} onChange={setFreight} /></FieldShell>
-            <FieldShell label="Unloading"><MoneyInput value={unloadingPaise} onChange={setUnloading} /></FieldShell>
-            <FieldShell label="Other charges"><MoneyInput value={otherChargesPaise} onChange={setOther} /></FieldShell>
-            <FieldShell label="Spread charges by">
-              <NativeSelect value={allocationBasis} onChange={(e) => setBasis(e.target.value as "VALUE" | "WEIGHT")}>
-                <option value="VALUE">Value</option>
-                <option value="WEIGHT">Weight</option>
-              </NativeSelect>
-            </FieldShell>
-          </FormGrid>
         </Section>
 
         <div className="flex justify-end gap-2">

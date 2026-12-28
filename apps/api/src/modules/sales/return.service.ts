@@ -1,22 +1,32 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { computeLine, roundToRupee, type SalesReturnInput } from "@gc/shared";
+import type { SalesReturnInput } from "@gc/shared";
+import type { Prisma } from "@prisma/client";
 import { PrismaService, Tx } from "../../prisma/prisma.service";
 import { AuditService } from "../../core/audit.service";
 import { NumberingService } from "../../core/numbering.service";
 import { LedgerEntry, LedgerService } from "../../core/ledger.service";
-import { TallyQueueService } from "../../core/tally-queue.service";
+import { activeDispatch, orderDelivery } from "../../core/goods-out";
 import { stampCreate } from "../../common/context";
-import { productInclude } from "./sales.common";
+import { type Db, lockChallan, productInclude } from "./sales.common";
 
 export const returnInclude = {
   party: true,
-  invoice: { select: { id: true, number: true, date: true, isInterState: true } },
+  invoice: { select: { id: true, number: true, date: true } },
+  challan: { select: { id: true, number: true, date: true, salesOrder: { select: { id: true, number: true } } } },
   lines: { where: { deletedAt: null }, include: { product: { include: productInclude }, batch: true } },
 };
 
+/** What the goods left on: a delivery, or an invoice from before orders went straight to dispatch. */
+export interface ReturnSource {
+  challanId?: string | null;
+  invoiceId?: string | null;
+}
+
+const sentDelivery = { ...orderDelivery, dispatches: { some: activeDispatch } };
+
 /**
- * Sales returns put stock back as SALEABLE or DAMAGED (per line, into the batch and godown it left
- * from) and raise a credit note with the same GST split as the invoice.
+ * Sales returns put stock back as SALEABLE or DAMAGED (per line, into the batch and godown it left from). They carry no
+ * amounts and raise no credit note.
  */
 @Injectable()
 export class ReturnService {
@@ -25,39 +35,91 @@ export class ReturnService {
     private readonly audit: AuditService,
     private readonly numbering: NumberingService,
     private readonly ledger: LedgerService,
-    private readonly tally: TallyQueueService,
   ) {}
 
   async get(id: string, branchId?: string) {
     const r = await this.prisma.salesReturn.findFirst({ where: { id, deletedAt: null, ...(branchId ? { branchId } : {}) }, include: returnInclude });
     if (!r) throw new NotFoundException("Sales return not found");
-    const creditNote = await this.prisma.creditNote.findFirst({ where: { salesReturnId: id, deletedAt: null } });
-    return { ...r, creditNote };
+    return r;
   }
 
-  /** Already returned quantity per invoice line. */
-  async returnedByLine(invoiceId: string) {
-    const rows = await this.prisma.salesReturnLine.findMany({
-      where: { deletedAt: null, invoiceLineId: { not: null }, salesReturn: { invoiceId, status: "POSTED", deletedAt: null } },
-      select: { invoiceLineId: true, qtyPcs: true },
+  /** Deliveries that were sent, and older invoices, to pick what the goods came back from. Newest first. */
+  async sources(branchId: string, q: string | undefined) {
+    const like = q ? { contains: q, mode: "insensitive" as const } : null;
+    const party = { select: { id: true, name: true, phone: true } };
+    const who = like ? [{ number: like }, { party: { name: like } }, { party: { phone: like } }] : [];
+    const [sent, billed] = await Promise.all([
+      this.prisma.deliveryChallan.findMany({
+        where: { ...sentDelivery, branchId, ...(like ? { OR: [...who, { salesOrder: { number: like } }] } : {}) },
+        select: { id: true, number: true, date: true, party, salesOrder: { select: { number: true } } },
+        orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+        take: 25,
+      }),
+      this.prisma.invoice.findMany({
+        where: { branchId, deletedAt: null, status: "POSTED", ...(like ? { OR: who } : {}) },
+        select: { id: true, number: true, date: true, party },
+        orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+        take: 25,
+      }),
+    ]);
+    return [
+      ...sent.map(({ salesOrder, ...c }) => ({ ...c, id: `delivery-${c.id}`, orderNo: salesOrder?.number ?? null })),
+      ...billed.map((i) => ({ ...i, id: `invoice-${i.id}`, orderNo: null })),
+    ]
+      .sort((a, b) => b.date.getTime() - a.date.getTime())
+      .slice(0, 25);
+  }
+
+  /** One of them ("delivery-…" or "invoice-…") with how much of each line can still come back. */
+  async source(branchId: string, key: string) {
+    const [, kind, id] = /^(delivery|invoice)-(.+)$/.exec(key) ?? [];
+    const ref: ReturnSource = kind === "delivery" ? { challanId: id } : { invoiceId: id };
+    const s = await this.load(this.prisma, branchId, ref);
+    const already = await this.returnedByLine(this.prisma, ref);
+    return { ...s, ...ref, id: key, lines: s.lines.map((l) => ({ ...l, leftPcs: l.qtyPcs - (already.get(l.id) ?? 0) })) };
+  }
+
+  private async load(db: Db, branchId: string, ref: ReturnSource) {
+    const include = { party: { select: { id: true, name: true, phone: true } }, lines: { where: { deletedAt: null }, include: { product: { include: productInclude }, batch: true } } };
+    if (ref.challanId) {
+      const c = await db.deliveryChallan.findFirst({ where: { id: ref.challanId, branchId, deletedAt: null }, include: { ...include, dispatches: { where: activeDispatch, select: { id: true } } } });
+      if (!c) throw new NotFoundException("Delivery not found");
+      if (c.invoiceId) throw new BadRequestException("These goods were billed on an invoice; pick that invoice instead");
+      if (c.status === "CANCELLED" || !c.dispatches.length) throw new BadRequestException("This delivery was not sent, so nothing can come back from it");
+      return { kind: "DELIVERY" as const, id: c.id, number: c.number, date: c.date, partyId: c.partyId, party: c.party, lines: c.lines };
+    }
+    const i = await db.invoice.findFirst({ where: { id: ref.invoiceId ?? "", branchId, deletedAt: null }, include });
+    if (!i) throw new NotFoundException("Invoice not found");
+    if (i.status !== "POSTED") throw new BadRequestException("Returns can only be made against posted invoices");
+    return { kind: "INVOICE" as const, id: i.id, number: i.number, date: i.date, partyId: i.partyId, party: i.party, lines: i.lines };
+  }
+
+  /** Already returned quantity per line of the delivery or invoice. */
+  private async returnedByLine(db: Db, ref: ReturnSource) {
+    const rows = await db.salesReturnLine.findMany({
+      where: { deletedAt: null, salesReturn: { ...(ref.challanId ? { challanId: ref.challanId } : { invoiceId: ref.invoiceId }), status: "POSTED", deletedAt: null } },
+      select: { invoiceLineId: true, challanLineId: true, qtyPcs: true },
     });
-    const map: Record<string, number> = {};
-    for (const r of rows) map[r.invoiceLineId!] = (map[r.invoiceLineId!] ?? 0) + r.qtyPcs;
+    const map = new Map<string, number>();
+    for (const r of rows) {
+      const line = r.challanLineId ?? r.invoiceLineId;
+      if (line) map.set(line, (map.get(line) ?? 0) + r.qtyPcs);
+    }
     return map;
   }
 
   /**
-   * Racks an invoice line took its stock from, with how many pieces each can take back: drawn minus what
-   * earlier saleable returns on the same line already put back there. In the order they were drawn.
+   * Racks a line took its stock from, with how many pieces each can take back: drawn minus what earlier saleable
+   * returns on the same line already put back there. In the order they were drawn.
    */
-  private async racksToRefill(tx: Tx, invoiceLineId: string, currentReturnId: string) {
+  private async racksToRefill(tx: Tx, refType: "CHALLAN" | "INVOICE", lineId: string, sameLine: Prisma.SalesReturnLineWhereInput, currentReturnId: string) {
     const drawn = await tx.stockLedger.findMany({
-      where: { refType: "INVOICE", refLineId: invoiceLineId, stockType: "SALEABLE", qtyPcs: { lt: 0 }, rackId: { not: null } },
+      where: { refType, refLineId: lineId, stockType: "SALEABLE", qtyPcs: { lt: 0 }, rackId: { not: null } },
       orderBy: { createdAt: "asc" },
       select: { rackId: true, qtyPcs: true },
     });
     if (!drawn.length) return [];
-    const earlierLines = await tx.salesReturnLine.findMany({ where: { invoiceLineId, deletedAt: null, returnId: { not: currentReturnId } }, select: { id: true } });
+    const earlierLines = await tx.salesReturnLine.findMany({ where: { ...sameLine, deletedAt: null, returnId: { not: currentReturnId } }, select: { id: true } });
     const back = earlierLines.length
       ? await tx.stockLedger.findMany({ where: { refType: "SALES_RETURN", refLineId: { in: earlierLines.map((l) => l.id) }, stockType: "SALEABLE", rackId: { not: null } }, select: { rackId: true, qtyPcs: true } })
       : [];
@@ -68,48 +130,42 @@ export class ReturnService {
   }
 
   async create(branchId: string, input: SalesReturnInput) {
-    return this.prisma.tx(async (tx) => {
-      const inv = await tx.invoice.findFirst({ where: { id: input.invoiceId, branchId, deletedAt: null }, include: { lines: { where: { deletedAt: null } } } });
-      if (!inv) throw new NotFoundException("Invoice not found");
-      if (inv.status !== "POSTED") throw new BadRequestException("Returns can only be made against posted invoices");
-      const already = await this.returnedByLine(inv.id);
+    const id = await this.prisma.tx(async (tx) => {
+      // two returns, or a return and a cancel, on one delivery wait for each other
+      if (input.challanId) await lockChallan(tx, input.challanId);
+      const from = await this.load(tx, branchId, input);
+      const already = await this.returnedByLine(tx, input);
+      const ofDelivery = from.kind === "DELIVERY";
+      if (new Set(input.lines.map((l) => `${l.lineId}|${l.toStockType}`)).size !== input.lines.length) throw new BadRequestException("A line is listed twice");
+      const lines = input.lines.map((l) => {
+        const src = from.lines.find((x) => x.id === l.lineId);
+        if (!src) throw new BadRequestException(`Line is not on this ${ofDelivery ? "delivery" : "invoice"}`);
+        if (!src.batchId || !src.godownId) throw new BadRequestException("This line has no batch");
+        const left = src.qtyPcs - (already.get(src.id) ?? 0);
+        const asked = input.lines.filter((x) => x.lineId === src.id).reduce((a, x) => a + x.qtyPcs, 0);
+        if (asked > left) throw new BadRequestException(`Only ${left} pcs can still be returned on one of the lines`);
+        return { l, src };
+      });
       const date = input.date ?? new Date();
       const number = await this.numbering.next(tx, branchId, "SALES_RETURN", date);
-      const computed = input.lines.map((l) => {
-        const il = inv.lines.find((x) => x.id === l.invoiceLineId);
-        if (!il) throw new BadRequestException("Line is not on this invoice");
-        if (!il.batchId || !il.godownId) throw new BadRequestException("Invoice line has no batch");
-        const left = il.qtyPcs - (already[il.id] ?? 0);
-        if (l.qtyPcs > left) throw new BadRequestException(`Only ${left} pcs can still be returned on one of the lines`);
-        const t = computeLine({ qtyPcs: l.qtyPcs, ratePaise: Number(il.ratePaise), discountPct: il.discountPct, gstRate: il.gstRate }, inv.isInterState);
-        return { l, il, t };
-      });
-      const sum = (k: "taxablePaise" | "cgstPaise" | "sgstPaise" | "igstPaise") => computed.reduce((a, c) => a + c.t[k], 0);
-      const raw = sum("taxablePaise") + sum("cgstPaise") + sum("sgstPaise") + sum("igstPaise");
-      const { total } = roundToRupee(raw);
       const ret = await tx.salesReturn.create({
         data: {
           branchId,
           number,
           date,
-          invoiceId: inv.id,
-          partyId: inv.partyId,
+          ...(ofDelivery ? { challanId: from.id } : { invoiceId: from.id }),
+          partyId: from.partyId,
           reason: input.reason ?? null,
-          totalPaise: BigInt(total),
           status: "POSTED",
           ...stampCreate(),
           lines: {
-            create: computed.map(({ l, il, t }) => ({
-              invoiceLineId: il.id,
-              productId: il.productId,
-              batchId: il.batchId!,
-              godownId: il.godownId!,
+            create: lines.map(({ l, src }) => ({
+              ...(ofDelivery ? { challanLineId: src.id } : { invoiceLineId: src.id }),
+              productId: src.productId,
+              batchId: src.batchId!,
+              godownId: src.godownId!,
               qtyPcs: l.qtyPcs,
               toStockType: l.toStockType,
-              ratePaise: il.ratePaise,
-              taxablePaise: BigInt(t.taxablePaise),
-              taxPaise: BigInt(t.taxPaise),
-              amountPaise: BigInt(t.amountPaise),
               ...stampCreate(),
             })),
           },
@@ -117,11 +173,16 @@ export class ReturnService {
         include: { lines: true },
       });
       // Back to the original stock position: same godown and shade lot as the sale, and for good goods the
-      // same rack(s) the invoice took them from (racks already refilled by earlier returns are skipped).
+      // same rack(s) they were taken from (racks already refilled by earlier returns are skipped).
       const entries: LedgerEntry[] = [];
       for (const rl of ret.lines) {
-        const base = { branchId, productId: rl.productId, batchId: rl.batchId, godownId: rl.godownId, stockType: rl.toStockType, refType: "SALES_RETURN", refId: ret.id, refLineId: rl.id, ratePaise: rl.ratePaise, note: number, postedAt: date };
-        const racks = rl.toStockType === "SALEABLE" && rl.invoiceLineId ? await this.racksToRefill(tx, rl.invoiceLineId, ret.id) : [];
+        const base = { branchId, productId: rl.productId, batchId: rl.batchId, godownId: rl.godownId, stockType: rl.toStockType, refType: "SALES_RETURN", refId: ret.id, refLineId: rl.id, note: number, postedAt: date };
+        const racks =
+          rl.toStockType !== "SALEABLE"
+            ? []
+            : rl.challanLineId
+              ? await this.racksToRefill(tx, "CHALLAN", rl.challanLineId, { challanLineId: rl.challanLineId }, ret.id)
+              : await this.racksToRefill(tx, "INVOICE", rl.invoiceLineId!, { invoiceLineId: rl.invoiceLineId }, ret.id);
         let left = rl.qtyPcs;
         for (const r of racks) {
           if (left <= 0) break;
@@ -132,30 +193,9 @@ export class ReturnService {
         if (left > 0) entries.push({ ...base, rackId: null, qtyPcs: left });
       }
       await this.ledger.post(tx, entries);
-      const cnNumber = await this.numbering.next(tx, branchId, "CREDIT_NOTE", date);
-      const cn = await tx.creditNote.create({
-        data: {
-          branchId,
-          number: cnNumber,
-          date,
-          partyId: inv.partyId,
-          salesReturnId: ret.id,
-          invoiceId: inv.id,
-          reason: input.reason ?? `Return against ${inv.number}`,
-          taxablePaise: BigInt(sum("taxablePaise")),
-          cgstPaise: BigInt(sum("cgstPaise")),
-          sgstPaise: BigInt(sum("sgstPaise")),
-          igstPaise: BigInt(sum("igstPaise")),
-          totalPaise: BigInt(total),
-          status: "POSTED",
-          syncStatus: "PENDING",
-          ...stampCreate(),
-        },
-      });
-      await this.tally.enqueueVoucher(tx, { entityType: "CREDIT_NOTE", entityId: cn.id, branchId, partyId: inv.partyId, productIds: ret.lines.map((l) => l.productId) });
       await this.audit.log({ entity: "sales_return", entityId: ret.id, action: "create", after: ret }, tx);
-      await this.audit.log({ entity: "credit_note", entityId: cn.id, action: "create", after: cn }, tx);
-      return { ...(await tx.salesReturn.findUniqueOrThrow({ where: { id: ret.id }, include: returnInclude })), creditNote: cn };
+      return ret.id;
     });
+    return this.get(id, branchId);
   }
 }

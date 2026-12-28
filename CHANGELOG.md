@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+### Sales orders go to Reserve or Dispatch; no finance except quotations
+
+**Sales orders**
+- A sales order has only the customer, items and quantities: no rate, discount, GST or total, and no discount or credit approval.
+- Two buttons save it: **Reserve** holds the stock for the customer; **Dispatch** also puts it on the godown's dispatch list. "Save draft" (Ctrl+S) is still there.
+- A reserved order can go to dispatch later with "Send to dispatch" (on the order, or from Sold details), in full or in part. What is left out stays reserved.
+- Each order shows its stage (Draft, Reserved, To dispatch, Part dispatched, Dispatched, Delivered, Cancelled) and, per item, how much is ordered, reserved, waiting to go and sent. The list filters by stage.
+- "Convert to order" on a quotation copies the items. The amounts stay on the quotation.
+
+**Dispatch**
+- The godown opens the challan and presses "Mark as sent" with the vehicle and driver. Stock goes down at that moment. "Delivered", with or without a photo, works as before.
+- A challan that has not left can be cancelled and the goods stay reserved. Cancelling a sent one brings the stock back.
+- Goods billed on an invoice before this change and not delivered yet are still listed, with "Challan for an old invoice".
+
+**Returns**
+- A return is made against a delivery and records goods only. Good boxes go back to the racks they left from, damaged ones to damaged stock. No credit note.
+
+**Not in the app any more**
+- Sales and purchase invoices, credit and debit notes, receipts, payments, outstanding, cheque register, credit limits, brand schemes, breakage claims, influencer payouts, Tally sync, e-invoice and e-way bill. Rates, freight and totals on purchase orders and goods receipts, stock value, cost and money reports. GST invoices and e-way bills must be made outside the app.
+- Quotations, price lists and MRP are unchanged.
+- The dashboard and sales reports count orders and boxes sent.
+- Records made earlier are kept in the database but not shown.
+
+**Fixes**
+- Pressing Enter in a search box and moving on quickly no longer opens its list again.
+
+**Upgrade notes**
+- One migration, `order_reserve_or_dispatch`. It adds columns and indexes, moves orders that were waiting for a discount or credit approval back to draft, and closes those requests.
+- `FINANCE_MODULES` must be empty or unset in production. "on" brings the old finance modules back.
+
 ### No more browser suggestions of old entries in form boxes
 - Boxes like SKU, product name, customer name, phone or address no longer pop up what was typed in them before (e.g. an old SKU "MANOJ-BH-6733" under a new product's SKU). The app's own search lists are unchanged.
 - Sign-in still works with saved passwords: the login and change-password boxes keep telling the browser what they are, and a new user's password box never fills in your own saved password.

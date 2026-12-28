@@ -1,17 +1,15 @@
-import { BadRequestException, Injectable, NotFoundException, OnModuleInit } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-import { salesDocTotals, type ListQuery, type Paged, type SalesOrderHoldInput, type SalesOrderInput } from "@gc/shared";
+import type { ListQuery, OrderRoute, OrderStage, Paged, SalesOrderDispatchInput, SalesOrderHoldInput, SalesOrderInput } from "@gc/shared";
 import { z } from "zod";
 import { salesSplitSchema } from "@gc/shared";
 import { PrismaService, Tx } from "../../prisma/prisma.service";
 import { AuditService } from "../../core/audit.service";
 import { NumberingService } from "../../core/numbering.service";
-import { SettingsService } from "../../core/settings.service";
 import { LedgerService } from "../../core/ledger.service";
-import { ApprovalService } from "../../core/approval.service";
-import { CreditService } from "../../core/credit.service";
+import { activeDispatch, orderDelivery, waitingDelivery } from "../../core/goods-out";
 import { ctx, stampCreate, stampUpdate } from "../../common/context";
-import { loadProducts, normaliseQty, pickBatch, productInclude, resolvePlace, spec } from "./sales.common";
+import { loadProducts, lockOrder, normaliseQty, pickBatch, productInclude, resolvePlace } from "./sales.common";
 import { productUnitSelect, qtyText } from "../inventory/stock-helpers";
 
 const DAY_MS = 86_400_000;
@@ -53,58 +51,105 @@ export const orderInclude = {
   },
 };
 
-type OrderLineIn = Omit<SalesOrderInput["lines"][number], "discountPct"> & { discountPct?: number };
-type OrderIn = Omit<SalesOrderInput, "lines" | "confirm"> & { lines: OrderLineIn[]; confirm?: boolean };
+type OrderIn = Omit<SalesOrderInput, "route">;
+
+/** Pieces of each order line that are on a delivery the godown has not sent yet. */
+async function waitingByLine(db: Tx | PrismaService, orderIds: string[]): Promise<Map<string, number>> {
+  const rows = await db.challanLine.groupBy({
+    by: ["orderLineId"],
+    where: { deletedAt: null, orderLineId: { not: null }, challan: { ...waitingDelivery, salesOrderId: { in: orderIds } } },
+    _sum: { qtyPcs: true },
+  });
+  return new Map(rows.map((r) => [r.orderLineId!, r._sum.qtyPcs ?? 0]));
+}
+
+/** What an order's stage is worked out from; loaded with the order. */
+export const stageInclude = {
+  challans: { where: { deletedAt: null, status: { not: "CANCELLED" as const } }, select: { status: true, _count: { select: { dispatches: { where: activeDispatch } } } } },
+};
+
+export function orderStage(o: { status: string; challans: { status: string; _count: { dispatches: number } }[] }): OrderStage {
+  if (o.status === "CANCELLED") return "CANCELLED";
+  if (o.status === "PARTIAL") return "PART_DISPATCHED";
+  if (o.status === "COMPLETED") {
+    const delivered = o.challans.some((c) => c.status === "COMPLETED") && o.challans.every((c) => c.status === "COMPLETED");
+    return delivered ? "DELIVERED" : "DISPATCHED";
+  }
+  if (o.status !== "APPROVED") return "DRAFT";
+  return o.challans.some((c) => c._count.dispatches === 0) ? "TO_DISPATCH" : "RESERVED";
+}
+
+/** The same stages as a list filter. */
+export function stageWhere(stage: OrderStage): Prisma.SalesOrderWhereInput {
+  switch (stage) {
+    case "DRAFT":
+      return { status: { in: ["DRAFT", "PENDING_APPROVAL"] } };
+    case "RESERVED":
+      return { status: "APPROVED", challans: { none: waitingDelivery } };
+    case "TO_DISPATCH":
+      return { status: "APPROVED", challans: { some: waitingDelivery } };
+    case "PART_DISPATCHED":
+      return { status: "PARTIAL" };
+    case "DELIVERED":
+      return { status: "COMPLETED", challans: { some: { deletedAt: null, status: "COMPLETED" }, none: { deletedAt: null, status: { notIn: ["COMPLETED", "CANCELLED"] } } } };
+    case "DISPATCHED":
+      return { status: "COMPLETED", OR: [{ challans: { none: { deletedAt: null, status: "COMPLETED" } } }, { challans: { some: { deletedAt: null, status: { notIn: ["COMPLETED", "CANCELLED"] } } } }] };
+    case "CANCELLED":
+      return { status: "CANCELLED" };
+  }
+}
 
 /**
- * Sales orders. Confirming runs the discount (role limit) and credit checks; anything outside limits
- * goes to approval (PENDING_APPROVAL). A confirmed order (status APPROVED, shown as "Confirmed")
- * reserves each line from ONE batch via RESERVED ledger rows; invoices release the reservation.
+ * Sales orders. They carry no amounts (prices stay on the quotation), so nothing needs approval. An order goes one of
+ * two ways: RESERVE holds each line for the customer from ONE batch (RESERVED ledger rows); DISPATCH does the same and
+ * puts the goods on a delivery for the godown. A reserved order, or part of it, can go to dispatch later. Stock leaves
+ * when the godown sends the delivery (DispatchService).
  */
 @Injectable()
-export class OrderService implements OnModuleInit {
+export class OrderService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly numbering: NumberingService,
-    private readonly settings: SettingsService,
     private readonly ledger: LedgerService,
-    private readonly approvals: ApprovalService,
-    private readonly credit: CreditService,
   ) {}
 
-  onModuleInit() {
-    this.approvals.registerHandler("sales_order", async (tx, request, approved) => {
-      const order = await tx.salesOrder.findUnique({ where: { id: request.refId } });
-      if (!order || order.status !== "PENDING_APPROVAL") return;
-      if (!approved) {
-        await tx.salesOrder.update({ where: { id: order.id }, data: { status: "CANCELLED", approvalStatus: "REJECTED", holdReason: request.decisionNote ?? "Rejected" } });
-        await tx.approvalRequest.updateMany({ where: { refType: "sales_order", refId: order.id, status: "PENDING" }, data: { status: "REJECTED", decisionNote: "Order rejected" } });
-        return;
-      }
-      const stillPending = await tx.approvalRequest.count({ where: { refType: "sales_order", refId: order.id, status: "PENDING", deletedAt: null } });
-      if (stillPending > 0) return;
-      await this.reserve(tx, order.id);
-      await tx.salesOrder.update({ where: { id: order.id }, data: { status: "APPROVED", approvalStatus: "APPROVED", holdReason: null } });
-    });
-  }
-
   async get(id: string, branchId?: string) {
-    const o = await this.prisma.salesOrder.findFirst({ where: { id, deletedAt: null, ...(branchId ? { branchId } : {}) }, include: orderInclude });
+    const o = await this.prisma.salesOrder.findFirst({ where: { id, deletedAt: null, ...(branchId ? { branchId } : {}) }, include: { ...orderInclude, ...stageInclude } });
     if (!o) throw new NotFoundException("Sales order not found");
-    const [approvals, invoices] = await Promise.all([
-      this.prisma.approvalRequest.findMany({ where: { refType: "sales_order", refId: id, deletedAt: null }, orderBy: { createdAt: "desc" }, include: { decidedBy: { select: { name: true } } } }),
-      this.prisma.invoice.findMany({ where: { salesOrderId: id, deletedAt: null }, select: { id: true, number: true, status: true, totalPaise: true, date: true } }),
+    const [deliveries, invoices, waiting] = await Promise.all([
+      this.prisma.deliveryChallan.findMany({
+        where: { ...orderDelivery, salesOrderId: id },
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          number: true,
+          date: true,
+          status: true,
+          lines: { where: { deletedAt: null }, select: { orderLineId: true, qtyPcs: true } },
+          dispatches: { where: activeDispatch, select: { dispatchedAt: true, deliveredAt: true, driverName: true, vehicle: { select: { number: true } } }, orderBy: { dispatchedAt: "desc" } },
+        },
+      }),
+      this.prisma.invoice.findMany({ where: { salesOrderId: id, deletedAt: null }, select: { id: true, number: true, status: true, date: true } }),
+      waitingByLine(this.prisma, [id]),
     ]);
-    return { ...o, approvals, invoices };
+    const { challans, ...order } = o;
+    return {
+      ...order,
+      stage: orderStage({ status: o.status, challans }),
+      lines: o.lines.map((l) => ({ ...l, waitingPcs: waiting.get(l.id) ?? 0, reservedPcs: l.qtyPcs - l.outPcs - (waiting.get(l.id) ?? 0) })),
+      deliveries,
+      invoices,
+    };
   }
 
   async create(branchId: string, input: SalesOrderInput) {
-    return this.prisma.tx(async (tx) => {
+    const id = await this.prisma.tx(async (tx) => {
       const order = await this.createInTx(tx, branchId, input);
-      if (input.confirm) await this.confirmInTx(tx, order.id);
-      return tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, include: orderInclude });
+      await this.routeInTx(tx, order.id, input.route);
+      return order.id;
     });
+    return this.get(id, branchId);
   }
 
   async createInTx(tx: Tx, branchId: string, input: OrderIn) {
@@ -121,39 +166,29 @@ export class OrderService implements OnModuleInit {
   }
 
   async update(id: string, branchId: string, input: SalesOrderInput) {
-    return this.prisma.tx(async (tx) => {
-      const before = await tx.salesOrder.findFirst({ where: { id, branchId, deletedAt: null }, include: orderInclude });
-      if (!before) throw new NotFoundException("Sales order not found");
-      if (before.status !== "DRAFT") throw new BadRequestException("Only draft orders can be edited");
+    await this.prisma.tx(async (tx) => {
+      await this.lock(tx, id, branchId);
+      const before = await tx.salesOrder.findUniqueOrThrow({ where: { id }, include: orderInclude });
+      if (before.status !== "DRAFT") throw new BadRequestException("This order is already reserved or sent to dispatch, so it can't be edited. Cancel it and make a new one.");
       await this.write(tx, branchId, id, input);
-      if (input.confirm) await this.confirmInTx(tx, id);
       const after = await tx.salesOrder.findUniqueOrThrow({ where: { id }, include: orderInclude });
       await this.audit.log({ entity: "sales_order", entityId: id, action: "update", before, after }, tx);
-      return after;
+      await this.routeInTx(tx, id, input.route);
     });
+    return this.get(id, branchId);
   }
 
   private async write(tx: Tx, branchId: string, id: string, input: OrderIn) {
     const place = await resolvePlace(tx, branchId, input.partyId, input.placeOfSupply);
     const products = await loadProducts(tx, input.lines.map((l) => l.productId));
-    const chargesRate = Number((await this.settings.get("charges.gstRate")) ?? 18);
-    const lines = input.lines.map((l) => {
-      const p = products.get(l.productId)!;
-      return { p, l: { ...l, qtyPcs: normaliseQty(p, l.qtyPcs), discountPct: l.discountPct ?? 0 } };
-    });
-    const totals = salesDocTotals(
-      lines.map(({ p, l }) => ({ product: spec(p), line: l })),
-      place.interState,
-      input.transportPaise + input.loadingPaise,
-      chargesRate,
-    );
     await tx.salesOrderLine.deleteMany({ where: { orderId: id } });
+    const none = 0n;
     await tx.salesOrder.update({
       where: { id },
       data: {
         partyId: input.partyId,
         siteId: input.siteId ?? null,
-        quotationId: input.quotationId ?? null,
+        ...(input.quotationId !== undefined ? { quotationId: input.quotationId } : {}),
         influencerId: input.influencerId ?? null,
         date: input.date ?? undefined,
         deliveryDate: input.deliveryDate ?? null,
@@ -161,34 +196,31 @@ export class OrderService implements OnModuleInit {
         notes: input.notes ?? null,
         customerHoldNote: input.customerHoldNote || null,
         customerHoldDays: input.customerHoldDays ?? null,
-        transportPaise: BigInt(input.transportPaise),
-        loadingPaise: BigInt(input.loadingPaise),
-        subtotalPaise: BigInt(totals.subtotalPaise),
-        discountPaise: BigInt(totals.discountPaise),
-        taxablePaise: BigInt(totals.taxablePaise),
-        cgstPaise: BigInt(totals.cgstPaise),
-        sgstPaise: BigInt(totals.sgstPaise),
-        igstPaise: BigInt(totals.igstPaise),
-        roundOffPaise: BigInt(totals.roundOffPaise),
-        totalPaise: BigInt(totals.totalPaise),
+        // an older draft may still hold amounts
+        transportPaise: none,
+        loadingPaise: none,
+        subtotalPaise: none,
+        discountPaise: none,
+        taxablePaise: none,
+        cgstPaise: none,
+        sgstPaise: none,
+        igstPaise: none,
+        roundOffPaise: none,
+        totalPaise: none,
         ...stampUpdate(),
       },
     });
-    for (const [i, { p, l }] of lines.entries()) {
-      const lt = totals.lines[i];
+    for (const [i, l] of input.lines.entries()) {
+      const p = products.get(l.productId)!;
       await tx.salesOrderLine.create({
         data: {
           orderId: id,
           productId: p.id,
           batchId: l.batchId ?? null,
           godownId: l.godownId ?? null,
-          qtyPcs: l.qtyPcs,
-          ratePaise: BigInt(totals.rates[i]),
-          discountPct: l.discountPct,
+          qtyPcs: normaliseQty(p, l.qtyPcs),
+          ratePaise: none,
           gstRate: p.gstRate,
-          taxablePaise: BigInt(lt.taxablePaise),
-          taxPaise: BigInt(lt.taxPaise),
-          amountPaise: BigInt(lt.amountPaise),
           deliveryDate: input.deliveryDate ?? null,
           sortOrder: i,
           ...stampCreate(),
@@ -222,15 +254,15 @@ export class OrderService implements OnModuleInit {
   }
 
   /**
-   * Sold details: every line of a confirmed order whose stock is still reserved (ordered − billed), with the
-   * customer's hold note and how many days are left. Overdue holds first, then the oldest sales. No prices.
+   * Sold details: goods reserved for customers that are not sent to dispatch yet, with the customer's hold note and how
+   * many days are left. Overdue holds first, then the oldest sales. No prices.
    */
   async soldDetails(branchId: string, q: SoldDetailsQuery): Promise<Paged<unknown>> {
     const like = q.q ? { contains: q.q, mode: "insensitive" as const } : null;
     const lines = await this.prisma.salesOrderLine.findMany({
       where: {
         deletedAt: null,
-        qtyPcs: { gt: this.prisma.salesOrderLine.fields.invoicedPcs },
+        qtyPcs: { gt: this.prisma.salesOrderLine.fields.outPcs },
         order: { branchId, deletedAt: null, status: { in: ["APPROVED", "PARTIAL"] } },
         ...(q.brandId ? { product: { brandId: q.brandId } } : {}),
         ...(like
@@ -259,9 +291,11 @@ export class OrderService implements OnModuleInit {
       },
     });
     const godowns = await this.prisma.godown.findMany({ where: { id: { in: [...new Set(lines.map((l) => l.godownId).filter(Boolean) as string[])] } }, select: { id: true, name: true } });
+    const waiting = await waitingByLine(this.prisma, [...new Set(lines.map((l) => l.orderId))]);
     const today = istDay(new Date());
-    const rows = lines.map((l) => {
-      const reservedPcs = l.qtyPcs - l.invoicedPcs;
+    const rows = lines.flatMap((l) => {
+      const reservedPcs = l.qtyPcs - l.outPcs - (waiting.get(l.id) ?? 0);
+      if (reservedPcs <= 0) return [];
       const days = l.order.customerHoldDays;
       const untilDay = days ? istDay(l.order.date) + days : null;
       const daysLeft = untilDay === null ? null : untilDay - today;
@@ -274,6 +308,8 @@ export class OrderService implements OnModuleInit {
         product: { id: l.product.id, sku: l.product.sku, name: l.product.name, brand: l.product.brand?.name ?? null },
         batch: l.batch ? { batchNo: l.batch.batchNo, shadeCode: l.batch.shadeCode } : null,
         godown: godowns.find((g) => g.id === l.godownId)?.name ?? null,
+        /** for the "send to dispatch" quantity box */
+        unit: { uomType: l.product.uomType, pcsPerBox: l.product.pcsPerBox, sqftPerBox: l.product.sqftPerBox },
         reservedPcs,
         reservedText: qtyText(reservedPcs, l.product),
         holdNote: l.order.customerHoldNote,
@@ -291,68 +327,90 @@ export class OrderService implements OnModuleInit {
     return { items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize };
   }
 
-  async confirm(id: string, branchId: string) {
-    return this.prisma.tx(async (tx) => {
-      const o = await tx.salesOrder.findFirst({ where: { id, branchId, deletedAt: null } });
-      if (!o) throw new NotFoundException("Sales order not found");
-      await this.confirmInTx(tx, id);
-      return tx.salesOrder.findUniqueOrThrow({ where: { id }, include: orderInclude });
+  /** Hold the order's stock for the customer. */
+  async reserveOrder(id: string, branchId: string) {
+    await this.prisma.tx(async (tx) => {
+      await this.lock(tx, id, branchId);
+      await this.routeInTx(tx, id, "RESERVE");
     });
+    return this.get(id, branchId);
   }
 
-  /** Discount + credit checks; approvals if needed, else reserve stock and confirm. */
-  async confirmInTx(tx: Tx, id: string) {
-    const order = await tx.salesOrder.findUniqueOrThrow({ where: { id }, include: { lines: { where: { deletedAt: null } }, party: true } });
-    if (order.status !== "DRAFT") throw new BadRequestException(`Order is already ${order.status.toLowerCase().replace("_", " ")}`);
-    const user = ctx().user;
-    const limit = user?.discountLimitPct ?? 0;
-    const maxDisc = Math.max(0, ...order.lines.map((l) => l.discountPct));
-    const reasons: string[] = [];
-    if (maxDisc > limit) {
-      await this.approvals.request(tx, {
-        type: "DISCOUNT",
-        refType: "sales_order",
-        refId: id,
-        branchId: order.branchId,
-        reason: `${order.number} (${order.party.name}): ${maxDisc}% discount is above your ${limit}% limit`,
-        payload: { maxDiscountPct: maxDisc, limitPct: limit },
-        link: `/sales/orders/${id}`,
-      });
-      reasons.push(`Discount ${maxDisc}% above ${limit}% limit`);
-    }
-    const credit = await this.credit.status(tx, order.partyId, Number(order.totalPaise));
-    if (!credit.ok) {
-      await this.approvals.request(tx, {
-        type: "CREDIT",
-        refType: "sales_order",
-        refId: id,
-        branchId: order.branchId,
-        reason: `${order.number} (${order.party.name}): ${credit.reasons.join("; ")}`,
-        payload: credit,
-        link: `/sales/orders/${id}`,
-      });
-      reasons.push(...credit.reasons);
-    }
-    if (reasons.length) {
-      // validate stock now so the approver doesn't approve something we can't reserve
-      await this.reserve(tx, id, true);
-      await tx.salesOrder.update({ where: { id }, data: { status: "PENDING_APPROVAL", approvalStatus: "PENDING", holdReason: reasons.join("; "), ...stampUpdate() } });
-      await this.audit.log({ entity: "sales_order", entityId: id, action: "hold", after: { reasons } }, tx);
-      return;
-    }
+  /** Put a draft or reserved order, or part of it, on the godown's dispatch list. */
+  async sendToDispatch(id: string, branchId: string, input: SalesOrderDispatchInput) {
+    await this.prisma.tx(async (tx) => {
+      const order = await this.lock(tx, id, branchId);
+      if (order.status === "DRAFT") await this.reserveInTx(tx, id);
+      await this.deliveryInTx(tx, id, input);
+    });
+    return this.get(id, branchId);
+  }
+
+  /** One change to an order at a time, so two people can't send the same goods twice. */
+  private async lock(tx: Tx, id: string, branchId: string) {
+    await lockOrder(tx, id);
+    const order = await tx.salesOrder.findFirst({ where: { id, branchId, deletedAt: null } });
+    if (!order) throw new NotFoundException("Sales order not found");
+    return order;
+  }
+
+  private async routeInTx(tx: Tx, id: string, route: OrderRoute) {
+    if (route === "DRAFT") return;
+    await this.reserveInTx(tx, id);
+    if (route === "DISPATCH") await this.deliveryInTx(tx, id, {});
+  }
+
+  private async reserveInTx(tx: Tx, id: string) {
+    const order = await tx.salesOrder.findUniqueOrThrow({ where: { id } });
+    if (order.status !== "DRAFT") throw new BadRequestException(order.status === "CANCELLED" ? "This order is cancelled" : "This order is already reserved");
     await this.reserve(tx, id);
     await tx.salesOrder.update({ where: { id }, data: { status: "APPROVED", ...stampUpdate() } });
-    await this.audit.log({ entity: "sales_order", entityId: id, action: "confirm" }, tx);
+    await this.audit.log({ entity: "sales_order", entityId: id, action: "reserve" }, tx);
   }
 
-  /** Reserve every line from one batch (or only check availability with dryRun). */
-  private async reserve(tx: Tx, id: string, dryRun = false) {
+  /** A delivery for reserved goods. The stock stays reserved until the godown sends it. */
+  private async deliveryInTx(tx: Tx, id: string, input: SalesOrderDispatchInput) {
+    const order = await tx.salesOrder.findUniqueOrThrow({ where: { id }, include: { lines: { where: { deletedAt: null }, orderBy: { sortOrder: "asc" }, include: { product: { select: { sku: true } } } } } });
+    if (order.status === "CANCELLED") throw new BadRequestException("This order is cancelled");
+    const waiting = await waitingByLine(tx, [id]);
+    const left = (l: (typeof order.lines)[number]) => l.qtyPcs - l.outPcs - (waiting.get(l.id) ?? 0);
+    const wanted = input.lines?.length
+      ? input.lines.map((w) => {
+          const line = order.lines.find((l) => l.id === w.orderLineId);
+          if (!line) throw new BadRequestException("Line is not on this order");
+          return { line, qty: w.qtyPcs };
+        })
+      : order.lines.map((line) => ({ line, qty: left(line) })).filter((w) => w.qty > 0);
+    if (!wanted.length) throw new BadRequestException("Everything on this order is already sent to dispatch");
+    if (new Set(wanted.map((w) => w.line.id)).size !== wanted.length) throw new BadRequestException("A line is listed twice");
+    for (const w of wanted) if (w.qty > left(w.line)) throw new BadRequestException(`Only ${left(w.line)} pcs of ${w.line.product.sku} are still reserved on this order`);
+    const date = input.date ?? new Date();
+    const challan = await tx.deliveryChallan.create({
+      data: {
+        branchId: order.branchId,
+        number: await this.numbering.next(tx, order.branchId, "CHALLAN", date),
+        date,
+        salesOrderId: id,
+        partyId: order.partyId,
+        siteId: order.siteId,
+        notes: input.notes ?? null,
+        status: "POSTED",
+        ...stampCreate(),
+        lines: { create: wanted.map((w) => ({ orderLineId: w.line.id, productId: w.line.productId, batchId: w.line.batchId, godownId: w.line.godownId, qtyPcs: w.qty, ...stampCreate() })) },
+      },
+      include: { lines: true },
+    });
+    await this.audit.log({ entity: "delivery_challan", entityId: challan.id, action: "create", after: challan }, tx);
+    return challan;
+  }
+
+  /** Reserve every line from one batch. */
+  private async reserve(tx: Tx, id: string) {
     const order = await tx.salesOrder.findUniqueOrThrow({ where: { id }, include: { lines: { where: { deletedAt: null }, include: { product: true } } } });
     for (const line of order.lines) {
-      const qty = line.qtyPcs - line.invoicedPcs;
+      const qty = line.qtyPcs - line.outPcs;
       if (qty <= 0) continue;
       const pick = await pickBatch(tx, this.ledger, line.product, qty, order.branchId, { batchId: line.batchId, godownId: line.godownId }, line.id);
-      if (dryRun) continue;
       await tx.salesOrderLine.update({ where: { id: line.id }, data: { batchId: pick.batchId, godownId: pick.godownId } });
       await this.ledger.post(tx, [
         {
@@ -365,19 +423,18 @@ export class OrderService implements OnModuleInit {
           refType: "SALES_ORDER",
           refId: order.id,
           refLineId: line.id,
-          ratePaise: line.ratePaise,
           note: `Reserved for ${order.number}`,
         },
       ]);
     }
   }
 
-  /** Release what is still reserved (qty − invoiced) for the given lines. */
+  /** Release what is still reserved (qty − sent) for the given lines. */
   async release(tx: Tx, orderId: string, refType = "SALES_ORDER_RELEASE") {
     const order = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, include: { lines: { where: { deletedAt: null } } } });
     if (!["APPROVED", "PARTIAL"].includes(order.status)) return;
     for (const line of order.lines) {
-      const qty = line.qtyPcs - line.invoicedPcs;
+      const qty = line.qtyPcs - line.outPcs;
       if (qty <= 0 || !line.batchId || !line.godownId) continue;
       await this.ledger.post(tx, [
         { branchId: order.branchId, productId: line.productId, batchId: line.batchId, godownId: line.godownId, qtyPcs: -qty, stockType: "RESERVED", refType, refId: order.id, refLineId: line.id },
@@ -385,32 +442,27 @@ export class OrderService implements OnModuleInit {
     }
   }
 
-  /** Split a line across batches (shortage in one shade). Re-reserves when the order is confirmed. */
+  /** Split a line across batches (shortage in one shade). Re-reserves when the order is already reserved. */
   async split(id: string, lineId: string, branchId: string, body: z.infer<typeof salesSplitSchema>) {
-    return this.prisma.tx(async (tx) => {
-      const order = await tx.salesOrder.findFirst({ where: { id, branchId, deletedAt: null }, include: { lines: { where: { deletedAt: null } } } });
-      if (!order) throw new NotFoundException("Sales order not found");
-      if (!["DRAFT", "APPROVED", "PENDING_APPROVAL"].includes(order.status)) throw new BadRequestException("This order can no longer be changed");
+    await this.prisma.tx(async (tx) => {
+      await this.lock(tx, id, branchId);
+      const order = await tx.salesOrder.findUniqueOrThrow({ where: { id }, include: { lines: { where: { deletedAt: null } } } });
+      if (!["DRAFT", "APPROVED"].includes(order.status)) throw new BadRequestException("This order can no longer be changed");
       const line = order.lines.find((l) => l.id === lineId);
       if (!line) throw new NotFoundException("Line not found");
-      if (line.invoicedPcs > 0) throw new BadRequestException("Part of this line is already invoiced");
+      if (line.outPcs > 0 || (await waitingByLine(tx, [id])).has(lineId)) throw new BadRequestException("Part of this line is already sent to dispatch");
       const total = body.parts.reduce((a, p) => a + p.qtyPcs, 0);
       if (total !== line.qtyPcs) throw new BadRequestException(`Split quantities must add up to ${line.qtyPcs} pcs`);
-      const confirmed = order.status === "APPROVED";
-      if (confirmed && line.batchId && line.godownId) {
+      const reserved = order.status === "APPROVED";
+      if (reserved && line.batchId && line.godownId) {
         await this.ledger.post(tx, [
           { branchId: order.branchId, productId: line.productId, batchId: line.batchId, godownId: line.godownId, qtyPcs: -line.qtyPcs, stockType: "RESERVED", refType: "SALES_ORDER_SPLIT", refId: order.id, refLineId: line.id },
         ]);
       }
       const product = await tx.product.findUniqueOrThrow({ where: { id: line.productId } });
-      const unitTax = (n: number) => ({
-        taxablePaise: BigInt(Math.round((Number(line.taxablePaise) * n) / line.qtyPcs)),
-        taxPaise: BigInt(Math.round((Number(line.taxPaise) * n) / line.qtyPcs)),
-        amountPaise: BigInt(Math.round((Number(line.amountPaise) * n) / line.qtyPcs)),
-      });
       await tx.salesOrderLine.update({ where: { id: line.id }, data: { deletedAt: new Date(), ...stampUpdate() } });
       for (const part of body.parts) {
-        const pick = confirmed ? await pickBatch(tx, this.ledger, product, part.qtyPcs, order.branchId, { batchId: part.batchId, godownId: part.godownId }) : { batchId: part.batchId, godownId: part.godownId ?? null };
+        const pick = reserved ? await pickBatch(tx, this.ledger, product, part.qtyPcs, order.branchId, { batchId: part.batchId, godownId: part.godownId }) : { batchId: part.batchId, godownId: part.godownId ?? null };
         const created = await tx.salesOrderLine.create({
           data: {
             orderId: order.id,
@@ -418,45 +470,48 @@ export class OrderService implements OnModuleInit {
             batchId: pick.batchId,
             godownId: pick.godownId,
             qtyPcs: part.qtyPcs,
-            ratePaise: line.ratePaise,
-            discountPct: line.discountPct,
+            ratePaise: 0n,
             gstRate: line.gstRate,
-            ...unitTax(part.qtyPcs),
             deliveryDate: line.deliveryDate,
             sortOrder: line.sortOrder,
             ...stampCreate(),
           },
         });
-        if (confirmed) {
+        if (reserved) {
           await this.ledger.post(tx, [
             { branchId: order.branchId, productId: line.productId, batchId: pick.batchId, godownId: pick.godownId!, qtyPcs: part.qtyPcs, stockType: "RESERVED", refType: "SALES_ORDER", refId: order.id, refLineId: created.id },
           ]);
         }
       }
       await this.audit.log({ entity: "sales_order", entityId: id, action: "split_line", before: line, after: body }, tx);
-      return tx.salesOrder.findUniqueOrThrow({ where: { id }, include: orderInclude });
     });
+    return this.get(id, branchId);
   }
 
+  /** Cancel what has not left yet: deliveries still waiting go off the dispatch list and the reserved stock is free again. */
   async cancel(id: string, branchId: string, reason: string) {
-    return this.prisma.tx(async (tx) => {
-      const before = await tx.salesOrder.findFirst({ where: { id, branchId, deletedAt: null } });
-      if (!before) throw new NotFoundException("Sales order not found");
-      if (["COMPLETED", "CANCELLED"].includes(before.status)) throw new BadRequestException(`Order is already ${before.status.toLowerCase()}`);
+    await this.prisma.tx(async (tx) => {
+      const before = await this.lock(tx, id, branchId);
+      if (before.status === "COMPLETED") throw new BadRequestException("Everything on this order has already been sent. Record a return instead.");
+      if (before.status === "CANCELLED") throw new BadRequestException("Order is already cancelled");
+      const waiting = await tx.deliveryChallan.findMany({ where: { ...waitingDelivery, salesOrderId: id } });
+      for (const c of waiting) {
+        const after = await tx.deliveryChallan.update({ where: { id: c.id }, data: { status: "CANCELLED", ...stampUpdate() } });
+        await this.audit.log({ entity: "delivery_challan", entityId: c.id, action: "cancel", before: c, after }, tx);
+      }
       await this.release(tx, id);
-      await tx.approvalRequest.updateMany({ where: { refType: "sales_order", refId: id, status: "PENDING" }, data: { status: "REJECTED", decisionNote: "Order cancelled" } });
       const after = await tx.salesOrder.update({ where: { id }, data: { status: "CANCELLED", holdReason: reason, ...stampUpdate() } });
       await this.audit.log({ entity: "sales_order", entityId: id, action: "cancel", before, after }, tx);
-      return after;
     });
+    return this.get(id, branchId);
   }
 
-  /** Recompute status after invoicing: COMPLETED when every line is fully invoiced, else PARTIAL. */
+  /** After goods leave or come back: COMPLETED when everything has left, PARTIAL when some has, else reserved. */
   async refreshStatus(tx: Tx, orderId: string) {
     const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, include: { lines: { where: { deletedAt: null } } } });
     if (o.status === "CANCELLED") return;
-    const invoiced = o.lines.reduce((a, l) => a + l.invoicedPcs, 0);
-    const status = o.lines.every((l) => l.invoicedPcs >= l.qtyPcs) ? "COMPLETED" : invoiced > 0 ? "PARTIAL" : "APPROVED";
+    const out = o.lines.reduce((a, l) => a + l.outPcs, 0);
+    const status = o.lines.every((l) => l.outPcs >= l.qtyPcs) ? "COMPLETED" : out > 0 ? "PARTIAL" : "APPROVED";
     if (status !== o.status) await tx.salesOrder.update({ where: { id: orderId }, data: { status } });
   }
 }

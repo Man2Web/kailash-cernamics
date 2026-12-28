@@ -75,7 +75,7 @@ export const influencerQuickAdd: QuickAdd = {
     return (
       <SimpleQuickForm
         title="New influencer"
-        description="Architect, interior designer, plumber or mason who brings the customer. Commission can be set later in CRM → Influencers."
+        description="Architect, interior designer, plumber or mason who brings the customer."
         endpoint="/influencers"
         schema={partiesInfluencerSchema}
         fields={[

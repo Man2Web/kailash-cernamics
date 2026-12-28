@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
-import { ALL_FEATURE_KEYS, type AnyFeatureKey, featureOn, type FeatureFlags } from "@gc/shared";
+import { ALL_FEATURE_KEYS, type AnyFeatureKey, featureOn, type FeatureFlags, isFinanceFeature } from "@gc/shared";
 import { stampCreate, stampUpdate } from "../common/context";
 
 /** Defaults for settings editable in Settings > General. */
@@ -16,6 +16,9 @@ export const SETTING_DEFAULTS: Record<string, unknown> = {
   "tally.heartbeatAlertMinutes": 15,
 };
 
+/** Finance modules are not part of this app; only quotations carry amounts. FINANCE_MODULES=on brings them back. */
+export const financeOn = () => process.env.FINANCE_MODULES === "on";
+
 @Injectable()
 export class SettingsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -27,11 +30,14 @@ export class SettingsService {
 
   private flags: { at: number; value: FeatureFlags } | null = null;
 
-  /** The saved switches for modules and their parts. Everything is on until the Super Admin turns something off. Cached briefly. */
+  /**
+   * The saved switches for modules and their parts. Everything is on until the Super Admin turns something off, except
+   * the finance modules, which are always off (see financeOn). Cached briefly.
+   */
   async features(): Promise<FeatureFlags> {
     if (this.flags && Date.now() - this.flags.at < 5_000) return this.flags.value;
     const rows = await this.prisma.setting.findMany({ where: { key: { startsWith: "feature." }, deletedAt: null } });
-    const value = Object.fromEntries(ALL_FEATURE_KEYS.map((k) => [k, rows.find((r) => r.key === `feature.${k}`)?.value !== false])) as FeatureFlags;
+    const value = Object.fromEntries(ALL_FEATURE_KEYS.map((k) => [k, (financeOn() || !isFinanceFeature(k)) && rows.find((r) => r.key === `feature.${k}`)?.value !== false])) as FeatureFlags;
     this.flags = { at: Date.now(), value };
     return value;
   }
@@ -42,7 +48,7 @@ export class SettingsService {
   }
 
   async setFeatures(changes: Partial<FeatureFlags>) {
-    for (const [k, v] of Object.entries(changes)) if (typeof v === "boolean") await this.set(`feature.${k}`, v);
+    for (const [k, v] of Object.entries(changes)) if (typeof v === "boolean" && (financeOn() || !isFinanceFeature(k as AnyFeatureKey))) await this.set(`feature.${k}`, v);
     this.flags = null;
   }
 

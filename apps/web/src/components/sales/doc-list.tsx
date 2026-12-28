@@ -9,7 +9,7 @@ import { DataTable, type DataColumn, type FilterDef } from "@/components/common/
 import { StatusBadge } from "@/components/common/status-badge";
 import { useSession } from "@/lib/session";
 import { AnySearch, type AnySearchValue } from "@/components/sales/any-search";
-import type { PermissionCode } from "@gc/shared";
+import type { OrderStage, PermissionCode } from "@gc/shared";
 
 export interface DocRow {
   id: string;
@@ -21,7 +21,21 @@ export interface DocRow {
   [k: string]: any;
 }
 
-export const ORDER_STATUS_LABEL: Record<string, string> = { APPROVED: "Confirmed", PARTIAL: "Part invoiced", COMPLETED: "Invoiced" };
+/** Where an order or a delivery stands. */
+export const ORDER_STAGE_LABEL: Record<string, string> = {
+  DRAFT: "Draft",
+  RESERVED: "Reserved",
+  TO_DISPATCH: "To dispatch",
+  PART_DISPATCHED: "Part dispatched",
+  DISPATCHED: "Dispatched",
+  DELIVERED: "Delivered",
+  CANCELLED: "Cancelled",
+} satisfies Record<OrderStage, string>;
+
+/** The stage of one delivery: on the list, on its way, or delivered. */
+export function challanStage(c: { status: string; dispatches?: unknown[] }): OrderStage {
+  return c.status === "CANCELLED" ? "CANCELLED" : c.status === "COMPLETED" ? "DELIVERED" : c.dispatches?.length ? "DISPATCHED" : "TO_DISPATCH";
+}
 
 export function statusFilter(values: readonly string[], labels: Record<string, string> = {}): FilterDef {
   return { key: "status", label: "Status", options: values.map((v) => ({ value: v, label: labels[v] ?? labelOf(v) })) };
@@ -53,11 +67,11 @@ export const statusCol = (labels: Record<string, string> = {}): DataColumn<DocRo
   cell: ({ row }) => <StatusBadge status={row.original.status} label={labels[row.original.status]} />,
 });
 
-export function NewButton({ href, label, perm }: { href: string; label: string; perm: PermissionCode }) {
+export function NewButton({ href, label, perm, secondary }: { href: string; label: string; perm: PermissionCode; secondary?: boolean }) {
   const { can } = useSession();
   if (!can(perm)) return null;
   return (
-    <Button asChild size="sm" className="h-9">
+    <Button asChild size="sm" variant={secondary ? "secondary" : "default"} className="h-9">
       <Link href={href}>
         <Plus className="size-4" /> {label}
       </Link>

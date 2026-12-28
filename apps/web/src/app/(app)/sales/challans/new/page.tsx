@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { formatDate, formatINR } from "@gc/shared";
+import { formatDate } from "@gc/shared";
 import { PageHeader, Section } from "@/components/common/page-header";
 import { FieldShell } from "@/components/common/form-fields";
 import { EntitySelect } from "@/components/common/entity-select";
@@ -11,13 +11,14 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 
-export default function NewChallanPage() {
+/** Only for goods billed before orders went straight to dispatch; an order gets its challan from "Dispatch". */
+function OldInvoiceChallan() {
   const router = useRouter();
-  const [invoiceId, setInvoiceId] = useState<string | null>(null);
+  const [invoiceId, setInvoiceId] = useState<string | null>(useSearchParams().get("invoiceId"));
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const save = async () => {
-    if (!invoiceId) return toast.error("Pick a posted invoice");
+    if (!invoiceId) return toast.error("Pick an invoice");
     setSaving(true);
     try {
       const c = await api<{ id: string; number: string }>("/challans", { method: "POST", body: { invoiceId, notes: notes || null } });
@@ -31,16 +32,15 @@ export default function NewChallanPage() {
   };
   return (
     <>
-      <PageHeader title="New delivery challan" back={{ href: "/sales/challans", label: "Challans" }} description="All items still to be delivered on the invoice are added to the challan." />
+      <PageHeader title="Challan for an old invoice" back={{ href: "/sales/challans", label: "Dispatch details" }} description="For goods billed earlier and not delivered yet. Everything still to be delivered on the invoice goes on the challan." />
       <Section className="max-w-xl space-y-4">
         <FieldShell label="Invoice" required>
           <EntitySelect<any>
-            endpoint="/invoices"
-            params={{ status: "POSTED" }}
+            endpoint="/challans/invoices"
             value={invoiceId}
             onChange={(id) => setInvoiceId(id)}
             getLabel={(i) => `${i.number} · ${i.party?.name ?? ""}`}
-            getDescription={(i) => `${formatDate(i.date)} · ${formatINR(i.totalPaise)}`}
+            getDescription={(i) => [formatDate(i.date), i.party?.phone].filter(Boolean).join(" · ")}
             placeholder="Search invoice number or customer…"
           />
         </FieldShell>
@@ -52,5 +52,13 @@ export default function NewChallanPage() {
         </Button>
       </Section>
     </>
+  );
+}
+
+export default function NewChallanPage() {
+  return (
+    <Suspense>
+      <OldInvoiceChallan />
+    </Suspense>
   );
 }

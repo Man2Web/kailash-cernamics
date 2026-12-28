@@ -6,6 +6,7 @@ import { AuditService } from "../../core/audit.service";
 import { LedgerService } from "../../core/ledger.service";
 import { stampCreate } from "../../common/context";
 import { SEED_USERS } from "../../seed/base";
+import { financeOn } from "../../core/settings.service";
 
 export interface ImportRowResult {
   row: number;
@@ -73,6 +74,9 @@ interface BillPlan {
   placeOfSupply: string;
   isInterState: boolean;
 }
+
+/** Checklist items about invoices and Tally, which are not part of this app. */
+const FINANCE_CHECKS = new Set(["branch-tally", "series", "tally-ledgers", "opening-outstanding", "tally-agent", "tally-failures"]);
 
 /** Phase 9 go-live: opening stock by shade per godown, opening outstanding by bill, readiness checklist. */
 @Injectable()
@@ -481,6 +485,7 @@ export class GoliveService {
       href: "/settings/users",
     });
 
+    if (!financeOn()) for (const c of [...checks]) if (FINANCE_CHECKS.has(c.key)) checks.splice(checks.indexOf(c), 1);
     const summary = {
       pass: checks.filter((c) => c.status === "pass").length,
       warn: checks.filter((c) => c.status === "warn").length,

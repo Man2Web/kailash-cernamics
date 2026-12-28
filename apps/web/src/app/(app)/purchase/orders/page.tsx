@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { formatDate, formatINR } from "@gc/shared";
+import { formatDate } from "@gc/shared";
 import { PageHeader } from "@/components/common/page-header";
 import { DataTable } from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -15,7 +15,6 @@ interface Row {
   date: string;
   expectedDate: string | null;
   status: string;
-  totalPaise: number;
   supplier: { name: string };
   _count: { lines: number };
 }
@@ -54,7 +53,7 @@ export default function PurchaseOrdersPage() {
           { accessorKey: "date", header: "Date", meta: { sortKey: "date", className: "whitespace-nowrap", exportValue: (r) => formatDate(r.date) }, cell: ({ row }) => formatDate(row.original.date) },
           { id: "supplier", header: "Supplier", meta: { exportValue: (r) => r.supplier.name }, cell: ({ row }) => row.original.supplier.name },
           { accessorKey: "expectedDate", header: "Expected", meta: { exportValue: (r) => formatDate(r.expectedDate) }, cell: ({ row }) => formatDate(row.original.expectedDate) || "—" },
-          { accessorKey: "totalPaise", header: "Total", meta: { align: "right", sortKey: "totalPaise", exportValue: (r) => r.totalPaise / 100 }, cell: ({ row }) => formatINR(row.original.totalPaise) },
+          { id: "lines", header: "Items", meta: { align: "right", exportValue: (r) => r._count.lines }, cell: ({ row }) => <span className="tabular">{row.original._count.lines}</span> },
           { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} label={row.original.status === "APPROVED" ? "Open" : row.original.status === "PARTIAL" ? "Partly received" : undefined} /> },
         ]}
       />

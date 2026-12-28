@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { use } from "react";
-import { formatDate, formatINR, labelOf, splitBoxes } from "@gc/shared";
+import { formatDate, labelOf, splitBoxes } from "@gc/shared";
 import { InfoGrid, PageHeader, Section } from "@/components/common/page-header";
 import { ErrorState, LoadingPage } from "@/components/common/states";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -21,11 +21,6 @@ interface Grn {
   supplierInvoiceNo: string | null;
   lrNo: string | null;
   invoiceQtyBoxes: number | null;
-  freightPaise: number;
-  unloadingPaise: number;
-  otherChargesPaise: number;
-  allocationBasis: string;
-  totalValuePaise: number;
   supplier: { name: string; gstin: string | null };
   godown: { name: string };
   po: { id: string; number: string } | null;
@@ -37,9 +32,6 @@ interface Grn {
     grade: string;
     qtyPcs: number;
     damagedPcs: number;
-    ratePaise: number;
-    landedRatePaise?: number;
-    amountPaise: number;
     text: string;
     rack: { code: string } | null;
     godown: { name: string };
@@ -53,13 +45,13 @@ const formatBoxCount = (n: number) => n.toLocaleString("en-IN", { maximumFractio
 
 export default function GrnPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { can } = useSession();
+  const { can, on } = useSession();
   const q = useApi<Grn>(`/grns/${id}`);
   if (q.isLoading) return <LoadingPage />;
   if (q.isError || !q.data) return <ErrorState error={q.error} retry={() => q.refetch()} />;
   const g = q.data;
   const write = can("purchase.write");
-  // The GRN shows no prices (client's choice); freight and charges are still listed.
+  // The GRN shows goods only: no prices, freight or charges (client's choice).
   const totalBoxes = g.lines.reduce((a, l) => a + boxesOf(l), 0);
   const totalPcs = g.lines.reduce((a, l) => a + l.qtyPcs, 0);
   return (
@@ -71,8 +63,8 @@ export default function GrnPage({ params }: { params: Promise<{ id: string }> })
         actions={
           <>
             <StatusBadge status={g.status} />
-            {write && g.status === "DRAFT" && <DocActionButton path={`/grns/${id}/post`} label="Post stock" confirmText="Post this GRN? Stock and batch landed cost will update." invalidate={["/grns", "/stock", "/purchase-orders"]} />}
-            {write && g.status === "POSTED" && (
+            {write && g.status === "DRAFT" && <DocActionButton path={`/grns/${id}/post`} label="Post stock" confirmText="Post this GRN? Stock will update." invalidate={["/grns", "/stock", "/purchase-orders"]} />}
+            {write && g.status === "POSTED" && on("purchase.invoices") && (
               <Button asChild size="sm" variant="secondary">
                 <Link href={`/purchase/invoices/new?grnId=${id}`}>Enter purchase invoice</Link>
               </Button>
@@ -100,10 +92,6 @@ export default function GrnPage({ params }: { params: Promise<{ id: string }> })
                   </span>
                 ),
             },
-            { label: "Freight", value: g.freightPaise ? formatINR(g.freightPaise) : null },
-            { label: "Unloading", value: g.unloadingPaise ? formatINR(g.unloadingPaise) : null },
-            { label: "Other charges", value: g.otherChargesPaise ? formatINR(g.otherChargesPaise) : null },
-            { label: "Charges spread by", value: labelOf(g.allocationBasis) },
             { label: "Supplier GSTIN", value: g.supplier.gstin },
           ]}
         />

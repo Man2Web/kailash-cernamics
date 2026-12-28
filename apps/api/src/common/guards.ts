@@ -4,7 +4,9 @@ import { JwtService } from "@nestjs/jwt";
 import type { Request } from "express";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuthUser, ctx } from "./context";
+import { isFinancePermission } from "@gc/shared";
 import { IS_PUBLIC, PERMS } from "./decorators";
+import { financeOn } from "../core/settings.service";
 
 export const ACCESS_COOKIE = "gc_at";
 export const REFRESH_COOKIE = "gc_rt";
@@ -37,7 +39,8 @@ export async function loadAuthUser(prisma: PrismaService, userId: string): Promi
     roleCode: u.role.code,
     discountLimitPct: u.role.discountLimitPct,
     // The Super Admin can give one person exactly the access they choose instead of the role's defaults.
-    permissions: new Set(u.useCustomAccess ? u.customPermissions : u.role.permissions.map((p) => p.permission.code)),
+    // Costs, accounts and Tally are not part of this app, so those permissions count for nobody (see FINANCE_PERMISSIONS).
+    permissions: new Set((u.useCustomAccess ? u.customPermissions : u.role.permissions.map((p) => p.permission.code)).filter((c) => financeOn() || !isFinancePermission(c))),
     branchIds,
     defaultBranchId: u.defaultBranchId ?? branchIds[0] ?? null,
   };

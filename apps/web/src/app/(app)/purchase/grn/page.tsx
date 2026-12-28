@@ -16,7 +16,6 @@ interface Row {
   status: string;
   truckNo: string | null;
   supplierInvoiceNo: string | null;
-  totalValuePaise: number;
   supplier: { name: string };
   godown: { name: string };
   po: { number: string } | null;
@@ -28,7 +27,7 @@ export default function GrnListPage() {
     <>
       <PageHeader
         title="Goods receipt (GRN)"
-        description="Receive goods with batch, shade, caliber and grade. Freight and unloading are spread into landed cost."
+        description="Receive goods with batch, shade, caliber and grade."
         actions={
           <Can perm="purchase.write">
             <Button asChild size="sm">

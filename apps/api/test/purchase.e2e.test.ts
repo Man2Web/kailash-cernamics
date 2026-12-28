@@ -9,7 +9,7 @@ describe("purchase: PO → GRN with landed cost → purchase invoice → debit n
   let rackA1: string;
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ finance: true });
     f = await inventoryFixtures(t.prisma);
     owner = await loginAs(t.app);
     rackA1 = (await t.prisma.rack.findFirstOrThrow({ where: { godownId: t.base.mainGodown.id, code: "A1" } })).id;

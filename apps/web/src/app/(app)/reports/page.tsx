@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
-import { formatDate, formatIndian, formatINR, labelOf, toDateInput } from "@gc/shared";
+import { formatDate, formatIndian, labelOf, toDateInput } from "@gc/shared";
 import { PageHeader, Section } from "@/components/common/page-header";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/common/states";
 import { NativeSelect } from "@/components/common/form-fields";
@@ -13,7 +13,7 @@ import { useSession } from "@/lib/session";
 import { exportToExcel } from "@/lib/export";
 import { cn } from "@/lib/utils";
 
-type ColType = "text" | "money" | "number" | "pct" | "date";
+type ColType = "text" | "number" | "date";
 interface Report {
   title: string;
   columns: { key: string; label: string; type: ColType }[];
@@ -37,9 +37,7 @@ function fyStart(d: Date, back = 0) {
 
 function fmt(v: unknown, t: ColType): string {
   if (v === null || v === undefined || v === "") return "—";
-  if (t === "money") return formatINR(Number(v));
   if (t === "number") return formatIndian(Number(v), Number.isInteger(Number(v)) ? 0 : 2);
-  if (t === "pct") return `${Number(v).toFixed(1)}%`;
   if (t === "date") return formatDate(String(v));
   return labelOf(String(v)) === String(v).toUpperCase() ? String(v) : /^[A-Z_]+$/.test(String(v)) ? labelOf(String(v)) : String(v);
 }
@@ -74,13 +72,13 @@ export default function ReportsPage() {
     exportToExcel(
       `${name}-${from}-to-${to}`,
       q.data.columns.map((c) => ({ header: c.label, key: c.key })),
-      q.data.rows.map((r) => Object.fromEntries(q.data!.columns.map((c) => [c.key, c.type === "money" ? Number(r[c.key] ?? 0) / 100 : c.type === "date" ? formatDate(String(r[c.key] ?? "")) : r[c.key]]))),
+      q.data.rows.map((r) => Object.fromEntries(q.data!.columns.map((c) => [c.key, c.type === "date" ? formatDate(String(r[c.key] ?? "")) : r[c.key]]))),
     );
   };
 
   return (
     <>
-      <PageHeader title="Reports" description="Sales in boxes by employee, day, month, year, warehouse and brand; margin, movers, breakage, schemes, influencers and outstanding. All exportable to Excel." />
+      <PageHeader title="Reports" description="Goods sent to customers in boxes by employee, day, month, year, warehouse and brand; fast movers, breakage and influencers. All exportable to Excel." />
       <Section className="mb-4">
         <div className="flex flex-col gap-2 md:flex-row md:items-end">
           <label className="flex flex-1 flex-col gap-1 text-[12px] text-muted-foreground">

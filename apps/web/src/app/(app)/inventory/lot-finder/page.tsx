@@ -36,7 +36,7 @@ interface LotFinderResult {
   totalAvailablePcs: number;
   fittingLots: number;
   lots: LotRow[];
-  lastDelivery: null | { batchNo: string | null; shadeCode: string | null; caliber: string | null; invoiceId: string; invoiceNo: string | null; date: string; inStockText: string; coversRequirement: boolean };
+  lastDelivery: null | { batchNo: string | null; shadeCode: string | null; caliber: string | null; docNo: string | null; date: string; inStockText: string; coversRequirement: boolean };
   alternatives: { product: Prod; sameSeries: boolean; lot: { batchNo: string; shadeCode: string; caliber: string; availableText: string; leftoverText: string } }[];
 }
 
@@ -45,7 +45,7 @@ interface SiteHistory {
   shades: string[];
   mixedShades: boolean;
   totalText: string;
-  deliveries: { invoiceId: string; invoiceNo: string; date: string; site: { name: string } | null; batchNo: string | null; shadeCode: string | null; caliber: string | null; qtyText: string }[];
+  deliveries: { docType: "ORDER" | "INVOICE"; docId: string; docNo: string; date: string; site: { name: string } | null; batchNo: string | null; shadeCode: string | null; caliber: string | null; qtyText: string }[];
 }
 
 const UNIT_LABEL: Record<LotQtyUnit, string> = { SQFT: "sq ft", BOXES: "boxes", PCS: "pcs / units" };
@@ -225,10 +225,7 @@ export default function LotFinderPage() {
                 <div className={cn("mb-3 rounded-lg px-3 py-2 text-[13px]", r.lastDelivery.coversRequirement ? "bg-ios-indigo/10" : "bg-ios-orange/12")}>
                   Last delivery to this {siteId ? "site" : "customer"}: <span className="font-medium">shade {r.lastDelivery.shadeCode}</span> (lot {r.lastDelivery.batchNo}
                   {r.lastDelivery.caliber && r.lastDelivery.caliber !== "-" ? `, cal ${r.lastDelivery.caliber}` : ""}) on{" "}
-                  <Link className="text-tint hover:underline" href={`/sales/invoices/${r.lastDelivery.invoiceId}`}>
-                    {r.lastDelivery.invoiceNo}
-                  </Link>{" "}
-                  · {formatDate(r.lastDelivery.date)}.{" "}
+                  {formatDate(r.lastDelivery.date)} ({r.lastDelivery.docNo}).{" "}
                   {r.lastDelivery.coversRequirement
                     ? `Same shade in stock: ${r.lastDelivery.inStockText} — enough for this order.`
                     : `Same shade in stock: ${r.lastDelivery.inStockText} — not enough; agree a shade change with the customer.`}
@@ -295,9 +292,13 @@ export default function LotFinderPage() {
                             <tr key={i} className="border-b border-border/60 last:border-0">
                               <td className="py-1.5 pr-3 whitespace-nowrap">{formatDate(d.date)}</td>
                               <td className="py-1.5 pr-3 whitespace-nowrap">
-                                <Link className="text-tint hover:underline" href={`/sales/invoices/${d.invoiceId}`}>
-                                  {d.invoiceNo}
-                                </Link>
+                                {d.docType === "ORDER" ? (
+                                  <Link className="text-tint hover:underline" href={`/sales/orders/${d.docId}`}>
+                                    {d.docNo}
+                                  </Link>
+                                ) : (
+                                  d.docNo
+                                )}
                               </td>
                               <td className="py-1.5 pr-3">{d.site?.name ?? "—"}</td>
                               <td className="py-1.5 pr-3 whitespace-nowrap">

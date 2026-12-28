@@ -98,7 +98,7 @@ export function AccessPicker({
           >
             <div className="font-medium">Use the role&apos;s access</div>
             <div className="mt-0.5 text-[12.5px] text-muted-foreground">
-              {roleName ? `Everything a "${roleName}" can do.` : "Choose a role first."} Tally is not included.
+              {roleName ? `Everything a "${roleName}" can do.` : "Choose a role first."}
             </div>
           </button>
           <button

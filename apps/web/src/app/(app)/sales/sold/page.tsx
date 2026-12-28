@@ -7,6 +7,7 @@ import { formatDate } from "@gc/shared";
 import { PageHeader } from "@/components/common/page-header";
 import { DataTable, type DataColumn } from "@/components/common/data-table";
 import { CustomerHoldDialog, HoldLeft } from "@/components/sales/customer-hold";
+import { SendToDispatchDialog } from "@/components/sales/send-to-dispatch";
 import { AnySearch, type AnySearchValue } from "@/components/sales/any-search";
 import { useApi } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -89,17 +90,18 @@ const columns: DataColumn<SoldRow>[] = [
   },
 ];
 
-/** Reserved stock of confirmed orders with what the customer asked and how many days are left. No prices. */
+/** Goods reserved for customers with what the customer asked and how many days are left; from here they go to dispatch. No prices. */
 export default function SoldDetailsPage() {
   const qc = useQueryClient();
-  const { can } = useSession();
+  const { can, on } = useSession();
   const brands = useApi<{ items: { id: string; name: string }[] }>("/brands", { pageSize: 200, sort: "name" });
   const [editing, setEditing] = useState<SoldRow | null>(null);
+  const [sending, setSending] = useState<SoldRow | null>(null);
   const [anyQ, setAnyQ] = useState<AnySearchValue>({});
 
   return (
     <>
-      <PageHeader title="Sold details" description="Stock reserved for customers on confirmed orders, with what the customer asked and how many hold days are left. Overdue holds come first." />
+      <PageHeader title="Sold details" description="Stock reserved for customers and not sent to dispatch yet, with what the customer asked and how many hold days are left. Overdue holds come first." />
       <AnySearch onChange={setAnyQ} />
       <DataTable<SoldRow>
         endpoint="/sales-orders/sold"
@@ -111,11 +113,16 @@ export default function SoldDetailsPage() {
           { key: "brandId", label: "Brand", options: (brands.data?.items ?? []).map((b) => ({ value: b.id, label: b.name })) },
         ]}
         rowHref={(r) => `/sales/orders/${r.orderId}`}
-        rowActions={can("order.write") ? [{ label: "Edit hold", onSelect: (r) => setEditing(r) }] : undefined}
+        rowActions={
+          can("order.write")
+            ? [...(on("sales.challans") ? [{ label: "Send to dispatch", onSelect: (r: SoldRow) => setSending(r) }] : []), { label: "Edit hold", onSelect: (r: SoldRow) => setEditing(r) }]
+            : undefined
+        }
         exportName="sold-details"
         emptyTitle="Nothing is held for customers right now"
         storageKey="sold-details"
       />
+      {sending && <SendToDispatchDialog orderId={sending.orderId} lineId={sending.id} onClose={() => setSending(null)} onSent={() => qc.invalidateQueries()} />}
       {editing && (
         <CustomerHoldDialog
           open

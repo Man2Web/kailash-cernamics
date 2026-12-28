@@ -16,7 +16,6 @@ interface Influencer {
   phone: string | null;
   firm: string | null;
   commissionPct: number;
-  pointsBalance: number;
   isActive: boolean;
 }
 
@@ -26,7 +25,9 @@ const config: MasterConfig<Influencer> = {
   endpoint: "/influencers",
   writePerm: "party.write",
   schema: partiesInfluencerSchema,
-  defaults: { type: "ARCHITECT", name: "", phone: "", firm: "", commissionPct: 1, isActive: true },
+  defaults: { type: "ARCHITECT", name: "", phone: "", firm: "", commissionPct: 0, isActive: true },
+  // not shown, but sent back as it is so that saving does not clear a commission set earlier
+  toForm: (r) => ({ type: r.type, name: r.name, phone: r.phone ?? "", firm: r.firm ?? "", commissionPct: r.commissionPct, isActive: r.isActive }),
   filters: [
     { key: "type", label: "Type", options: INFLUENCER_TYPES.map((t) => ({ value: t, label: labelOf(t) })) },
     { key: "isActive", label: "Status", options: [{ value: "true", label: "Active" }, { value: "false", label: "Inactive" }] },
@@ -36,8 +37,6 @@ const config: MasterConfig<Influencer> = {
     { accessorKey: "type", header: "Type", cell: ({ row }) => labelOf(row.original.type) },
     { accessorKey: "firm", header: "Firm" },
     { accessorKey: "phone", header: "Phone" },
-    { accessorKey: "commissionPct", header: "Commission %", meta: { align: "right" } },
-    { accessorKey: "pointsBalance", header: "Points", meta: { align: "right", sortKey: "pointsBalance" } },
     {
       accessorKey: "isActive",
       header: "Status",
@@ -49,7 +48,6 @@ const config: MasterConfig<Influencer> = {
     { name: "type", label: "Type", type: "select", options: INFLUENCER_TYPES.map((t) => ({ value: t, label: labelOf(t) })), required: true },
     { name: "phone", label: "Phone", type: "tel" },
     { name: "firm", label: "Firm", type: "text" },
-    { name: "commissionPct", label: "Commission", type: "number", suffix: "%" },
     { name: "isActive", label: "Active", type: "switch" },
   ],
 };
@@ -59,7 +57,7 @@ export default function InfluencersPage() {
   const [tab, setTab] = useState<"list" | "payouts">("list");
   return (
     <>
-      <PageHeader title="Influencers" description="Architects, interior designers, plumbers and masons. Commission/points accrue when the tagged invoice is fully paid." />
+      <PageHeader title="Influencers" description="Architects, interior designers, plumbers and masons. Tag them on a quotation or order; Reports shows the boxes each one brought." />
       {can("accounts.read") && (
         <div className="mb-3 inline-flex gap-1 rounded-lg bg-fill p-1">
           {(
