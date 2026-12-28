@@ -40,9 +40,9 @@ function LoginForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <TextField control={form.control} name="email" label="Mobile number or email" type="text" autoFocus placeholder="9876543210 or you@kcvlr.com" />
-      <TextField control={form.control} name="password" label="Password" type="password" />
-      {needTotp && <TextField control={form.control} name="totp" label="Authenticator code" placeholder="6-digit code" maxLength={6} />}
+      <TextField control={form.control} name="email" label="Mobile number or email" type="text" autoComplete="username" autoFocus placeholder="9876543210 or you@kcvlr.com" />
+      <TextField control={form.control} name="password" label="Password" type="password" autoComplete="current-password" />
+      {needTotp && <TextField control={form.control} name="totp" label="Authenticator code" placeholder="6-digit code" maxLength={6} autoComplete="one-time-code" />}
       {error && <p className="rounded-md bg-ios-red/10 px-3 py-2 text-[13px] text-ios-red">{error}</p>}
       <Button type="submit" className="h-10 w-full" disabled={form.formState.isSubmitting}>
         {form.formState.isSubmitting ? "Signing in…" : "Sign in"}

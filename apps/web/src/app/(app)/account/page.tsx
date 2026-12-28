@@ -51,8 +51,8 @@ export default function AccountPage() {
         <Section title="Change password">
           <form id="security" onSubmit={changePw} className="space-y-4">
             <FormGrid>
-              <TextField control={form.control} name="currentPassword" label="Current password" type="password" />
-              <TextField control={form.control} name="newPassword" label="New password" type="password" hint="At least 8 characters" />
+              <TextField control={form.control} name="currentPassword" label="Current password" type="password" autoComplete="current-password" />
+              <TextField control={form.control} name="newPassword" label="New password" type="password" autoComplete="new-password" hint="At least 8 characters" />
             </FormGrid>
             <div className="flex justify-end">
               <Button type="submit" disabled={form.formState.isSubmitting}>

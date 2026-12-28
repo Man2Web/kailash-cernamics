@@ -1,10 +1,13 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+// Browsers offer what was typed before in a box with the same name (an old SKU, another customer's name or
+// address). In an ERP that is noise or a wrong value, so it is off unless a field asks for it (sign-in boxes).
+function Input({ className, type, autoComplete = "off", ...props }: React.ComponentProps<"input">) {
   return (
     <input
       type={type}
+      autoComplete={autoComplete}
       data-slot="input"
       className={cn(
         "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30",
