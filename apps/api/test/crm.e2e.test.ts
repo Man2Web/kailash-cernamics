@@ -39,6 +39,18 @@ describe("crm: leads, follow-ups, visits, conversion, dashboard, reports", () =>
     expect((await sales.get(`/api/leads/${lead.body.id}`)).body.status).toBe("QUOTED");
   });
 
+  it("the staff box lists only the people who match what is typed", async () => {
+    const sales = await loginAs(t.app, "sales@kailashceramics.com");
+    const all = (await sales.get("/api/crm/users")).body.items as { id: string; name: string; email: string | null }[];
+    expect(all.length).toBeGreaterThan(1);
+    const one = all.find((u) => u.email?.startsWith("sales@"))!;
+    const found = await sales.get("/api/crm/users?q=SALES@&pageSize=20");
+    expect(found.body.items.map((u: { id: string }) => u.id)).toEqual([one.id]);
+    expect((await sales.get("/api/crm/users?q=nobody-like-this")).body.items).toEqual([]);
+    expect((await sales.get(`/api/crm/users/${one.id}`)).body).toEqual(one);
+    expect((await sales.get("/api/crm/users/no-such-id")).status).toBe(404);
+  });
+
   it("dashboard and reports count goods, never money", async () => {
     const owner = await loginAs(t.app);
     const d = await owner.get("/api/dashboard");

@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { z } from "zod";
-import { addDays, crmFollowupCreateSchema, crmFollowupDoneSchema, crmLeadSchema, CrmLeadInput, crmSiteVisitSchema, listQuerySchema, type LeadStatus } from "@gc/shared";
+import { addDays, crmFollowupCreateSchema, crmFollowupDoneSchema, crmLeadSchema, CrmLeadInput, crmSiteVisitSchema, listQuerySchema, type LeadStatus, type ListQuery } from "@gc/shared";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuditService } from "../../core/audit.service";
@@ -263,8 +263,17 @@ export class CrmController {
   /** Salespeople for the "assigned to" picker. */
   @Get("crm/users")
   @Perm("crm.read")
-  async users() {
-    const items = await this.prisma.user.findMany({ where: { isActive: true, deletedAt: null }, select: { id: true, name: true, email: true }, orderBy: { name: "asc" } });
+  async users(@Query(new ZodPipe(listQuerySchema)) q: ListQuery) {
+    const items = await this.prisma.user.findMany({ where: { isActive: true, deletedAt: null, ...searchWhere(q.q, ["name", "email", "phone"]) }, select: { id: true, name: true, email: true }, orderBy: { name: "asc" } });
     return { items, total: items.length, page: 1, pageSize: items.length };
+  }
+
+  /** One of them, to show who is chosen (also someone who has left since). */
+  @Get("crm/users/:id")
+  @Perm("crm.read")
+  async user(@Param("id") id: string) {
+    const user = await this.prisma.user.findUnique({ where: { id }, select: { id: true, name: true, email: true } });
+    if (!user) throw new NotFoundException("User not found");
+    return user;
   }
 }
