@@ -335,21 +335,25 @@ export async function seedDemoSales(prisma: PrismaClient, base: Base) {
     });
   }
 
-  // one confirmed order (with reservation) and one draft order
-  const confirmedParty = cust("Lakshmi Builders & Developers");
-  const draftParty = cust("Annai Interiors");
-  for (const [i, party] of [confirmedParty, draftParty].entries()) {
+  // orders at each stage: reserved for the customer, draft, on the godown's dispatch list, and sent on a vehicle
+  const stages = [
+    { party: cust("Lakshmi Builders & Developers"), stage: "RESERVED", days: 3 },
+    { party: cust("Annai Interiors"), stage: "DRAFT", days: 0 },
+    { party: cust("Lakshmi Builders & Developers"), stage: "TO_DISPATCH", days: 1 },
+    { party: cust("Annai Interiors"), stage: "SENT", days: 1 },
+  ] as const;
+  let orders = 0;
+  for (const [i, plan] of stages.entries()) {
     const tile = stockedTiles[i] ?? stockedTiles[0];
     if (!tile) break;
     const t = take(tile.id, tileQty(tile, 15));
     if (!t) continue;
     await prisma.$transaction(async (tx) => {
-      const date = daysAgo(i === 0 ? 3 : 0);
-      const inter = isInterState(branch.stateCode, party.stateCode);
-      const price = await priceOf(prisma, tile, party.segment);
-      const tot = salesDocTotals([{ product: spec(tile), line: { qtyPcs: t.qtyPcs, ...price, discountPct: 0 } }], inter, 0, 18);
+      const date = daysAgo(plan.days);
+      const { party, stage } = plan;
+      const reserved = stage !== "DRAFT";
+      const sent = stage === "SENT";
       const number = await nextNo(tx, branch.id, branch.code, "SALES_ORDER", date);
-      const confirmed = i === 0;
       const order = await tx.salesOrder.create({
         data: {
           branchId: branch.id,
@@ -357,38 +361,41 @@ export async function seedDemoSales(prisma: PrismaClient, base: Base) {
           date,
           partyId: party.id,
           siteId: party.sites[0]?.id ?? null,
-          status: confirmed ? "APPROVED" : "DRAFT",
+          status: sent ? "COMPLETED" : reserved ? "APPROVED" : "DRAFT",
           placeOfSupply: party.stateCode,
           deliveryDate: new Date(date.getTime() + 7 * DAY),
-          subtotalPaise: BigInt(tot.subtotalPaise),
-          taxablePaise: BigInt(tot.taxablePaise),
-          cgstPaise: BigInt(tot.cgstPaise),
-          sgstPaise: BigInt(tot.sgstPaise),
-          igstPaise: BigInt(tot.igstPaise),
-          roundOffPaise: BigInt(tot.roundOffPaise),
-          totalPaise: BigInt(tot.totalPaise),
           ...by,
         },
       });
-      const line = await tx.salesOrderLine.create({
+      const at = { productId: tile.id, batchId: reserved ? t.batchId : null, godownId: reserved ? t.godownId : null, qtyPcs: t.qtyPcs };
+      const line = await tx.salesOrderLine.create({ data: { orderId: order.id, ...at, outPcs: sent ? t.qtyPcs : 0, ratePaise: 0n, gstRate: tile.gstRate, ...by } });
+      orders++;
+      if (!reserved) return;
+      const row = { branchId: branch.id, productId: tile.id, batchId: t.batchId, godownId: t.godownId };
+      await ledger(tx, { ...row, qtyPcs: t.qtyPcs, stockType: "RESERVED", refType: "SALES_ORDER", refId: order.id, refLineId: line.id, note: `Reserved for ${number}` });
+      if (stage === "RESERVED") return;
+      const challan = await tx.deliveryChallan.create({
         data: {
-          orderId: order.id,
-          productId: tile.id,
-          batchId: confirmed ? t.batchId : null,
-          godownId: confirmed ? t.godownId : null,
-          qtyPcs: t.qtyPcs,
-          ratePaise: BigInt(tot.rates[0]),
-          gstRate: tile.gstRate,
-          taxablePaise: BigInt(tot.lines[0].taxablePaise),
-          taxPaise: BigInt(tot.lines[0].taxPaise),
-          amountPaise: BigInt(tot.lines[0].amountPaise),
+          branchId: branch.id,
+          number: await nextNo(tx, branch.id, branch.code, "CHALLAN", date),
+          date,
+          salesOrderId: order.id,
+          partyId: party.id,
+          siteId: party.sites[0]?.id ?? null,
+          status: "POSTED",
           ...by,
+          lines: { create: [{ ...at, orderLineId: line.id, ...by }] },
         },
+        include: { lines: true },
       });
-      if (confirmed) {
-        await ledger(tx, { branchId: branch.id, productId: tile.id, batchId: t.batchId, godownId: t.godownId, qtyPcs: t.qtyPcs, stockType: "RESERVED", refType: "SALES_ORDER", refId: order.id, refLineId: line.id, note: `Reserved for ${number}` });
+      if (!sent) return;
+      const vehicle = await tx.vehicle.upsert({ where: { number: "TN37CK4521" }, create: { number: "TN37CK4521", type: "Tata 407", driverName: "Ravi", driverPhone: "9876501234", ...by }, update: {} });
+      const dispatchedAt = daysAgo(0);
+      await tx.dispatch.create({ data: { branchId: branch.id, challanId: challan.id, vehicleId: vehicle.id, driverName: "Ravi", driverPhone: "9876501234", dispatchedAt, ...by } });
+      for (const stockType of ["RESERVED", "SALEABLE"] as const) {
+        await ledger(tx, { ...row, qtyPcs: -t.qtyPcs, stockType, refType: "CHALLAN", refId: challan.id, refLineId: challan.lines[0].id, postedAt: dispatchedAt, note: challan.number });
       }
     });
   }
-  console.log("demo-sales: 2 sales orders, 1 challan");
+  console.log(`demo-sales: ${orders} sales orders, 3 challans`);
 }

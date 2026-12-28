@@ -15,7 +15,7 @@ describe("tally sync: queue, ack, retry, inbound", () => {
   };
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ finance: true });
     f = await fixtures(t.prisma, t.base.branch.id);
     const owner = await loginAs(t.app);
     const res = await owner.post("/api/tally/agents", { branchId: t.base.branch.id, name: "Office PC" });

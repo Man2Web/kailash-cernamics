@@ -12,7 +12,7 @@ describe("sanitary variants, samples, display boards, breakage claims", () => {
     (await t.prisma.stockBalance.aggregate({ where: { batchId, godownId, stockType: stockType as never }, _sum: { qtyPcs: true } }))._sum.qtyPcs ?? 0;
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ finance: true });
     fx = await inventoryFixtures(t.prisma);
     owner = await loginAs(t.app);
     // tile stock with landed cost and 6 pcs broken on receipt

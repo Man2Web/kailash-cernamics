@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ALL_FEATURE_KEYS, FEATURE_PARTS, FEATURES, featureForPage, featureForRoute, featureOn, ROUTE_FEATURE } from "./features";
+import { ALL_FEATURE_KEYS, FEATURE_PARTS, FEATURES, featureForPage, featureForRoute, featureOn, isFinanceFeature, moduleOf, ROUTE_FEATURE } from "./features";
+import { isFinancePermission, PERMISSION_CODES } from "./permissions";
 
 describe("feature switches", () => {
   const allOn = Object.fromEntries(ALL_FEATURE_KEYS.map((k) => [k, true]));
@@ -30,11 +31,12 @@ describe("feature switches", () => {
     expect(featureForRoute("/api/challans")).toBe("sales.challans");
     expect(featureForRoute("/api/dispatches/x/deliver")).toBe("sales.challans");
     expect(featureForRoute("/api/sales-returns")).toBe("sales.returns");
-    expect(featureForRoute("/api/credit-notes")).toBe("sales.returns");
+    expect(featureForRoute("/api/credit-notes")).toBe("sales.invoices"); // money, unlike the return itself
   });
 
   it("an action that creates another document is behind that document's switch", () => {
-    expect(featureForRoute("/api/sales-orders/abc/invoice")).toBe("sales.invoices");
+    expect(featureForRoute("/api/sales-orders/abc/dispatch")).toBe("sales.challans");
+    expect(featureForRoute("/api/sales-orders/abc/reserve")).toBe("sales.orders");
     expect(featureForRoute("/api/quotations/abc/convert")).toBe("sales.orders");
     expect(featureForRoute("/api/leads/abc/convert")).toBe("sales.quotations");
   });
@@ -58,7 +60,8 @@ describe("feature switches", () => {
   it("pages map to the most specific switch", () => {
     expect(featureForPage("/sales/invoices")).toBe("sales.invoices");
     expect(featureForPage("/sales/invoices/new")).toBe("sales.invoices");
-    expect(featureForPage("/sales/returns/credit/9")).toBe("sales.returns");
+    expect(featureForPage("/sales/returns/credit/9")).toBe("sales.invoices");
+    expect(featureForPage("/sales/returns/9")).toBe("sales.returns");
     expect(featureForPage("/inventory/lot-finder")).toBe("inventory.stock");
     expect(featureForPage("/inventory/transfers/5")).toBe("inventory.transfers");
     expect(featureForPage("/accounts/statement/7")).toBe("accounts.outstanding");
@@ -66,5 +69,27 @@ describe("feature switches", () => {
     expect(featureForPage("/")).toBeUndefined();
     expect(featureForPage("/catalogue/products")).toBeUndefined();
     expect(featureForPage("/settings/users")).toBeUndefined();
+  });
+});
+
+describe("finance is not part of the app, except quotations", () => {
+  it("covers invoices, purchase bills, accounts and Tally, and nothing that moves goods", () => {
+    for (const k of ["sales.invoices", "purchase.invoices", "purchase.debitnotes", "accounts", "tally"] as const) expect(isFinanceFeature(k), k).toBe(true);
+    for (const k of ["sales", "sales.quotations", "sales.orders", "sales.challans", "sales.returns", "purchase.orders", "purchase.grn", "inventory", "crm", "reports"] as const) expect(isFinanceFeature(k), k).toBe(false);
+    // every part of a finance module is finance too
+    for (const k of ALL_FEATURE_KEYS) if (moduleOf(k) && isFinanceFeature(moduleOf(k)!)) expect(isFinanceFeature(k), k).toBe(true);
+  });
+
+  it("its pages and routes all belong to a finance switch", () => {
+    for (const p of ["/sales/invoices", "/sales/returns/credit/9", "/purchase/invoices", "/purchase/claims", "/accounts/receipts", "/accounts/statement/7", "/settings/tally"]) expect(isFinanceFeature(featureForPage(p)!), p).toBe(true);
+    for (const p of ["/api/invoices", "/api/credit-notes", "/api/receipts", "/api/payments", "/api/outstanding", "/api/parties/9/credit", "/api/import/opening-outstanding/commit", "/api/influencer-payouts", "/api/tally/sync"]) expect(isFinanceFeature(featureForRoute(p)!), p).toBe(true);
+  });
+
+  it("no login keeps a finance permission, and the ones for quotations, orders and dispatch stay", () => {
+    for (const c of ["invoice.write", "receipt.write", "cost.read", "tally.read", "approval.credit"]) expect(isFinancePermission(c), c).toBe(true);
+    for (const c of ["quotation.write", "order.write", "dispatch.write", "stock.read"]) {
+      expect(isFinancePermission(c), c).toBe(false);
+      expect(PERMISSION_CODES).toContain(c);
+    }
   });
 });

@@ -27,7 +27,7 @@ describe("sales details: search any to any (mobile, location, name, item)", () =
     const vellore = await p.party.create({ data: { type: "CUSTOMER", name: "Lakshmi Builders", phone: "9843099999", city: "Vellore", stateCode: "33" } });
     const katpadi = await p.party.create({ data: { type: "CUSTOMER", name: "Ravi Kumar", phone: "9790012345", city: "Chennai", shippingAddress: "12 Gandhi Road, Katpadi", stateCode: "33" } });
     const order = async (partyId: string, productId: string) => {
-      const r = await owner.post("/api/sales-orders", { partyId, confirm: true, lines: [{ productId, qtyPcs: 8, priceBasis: "PER_UNIT", enteredRatePaise: 90000 }] });
+      const r = await owner.post("/api/sales-orders", { partyId, route: "RESERVE", lines: [{ productId, qtyPcs: 8 }] });
       expect(r.status, JSON.stringify(r.body)).toBe(201);
       return r.body.id as string;
     };

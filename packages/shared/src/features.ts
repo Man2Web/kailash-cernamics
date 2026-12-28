@@ -4,8 +4,8 @@
 // Catalogue, customers and suppliers, branches, users and settings are the foundation and are always on.
 
 export const FEATURES = [
-  { key: "sales", label: "Sales", description: "Quotations, sales orders, invoices, challans and dispatch, returns and credit notes." },
-  { key: "purchase", label: "Purchase", description: "Purchase orders, goods receipts (GRN), purchase invoices, debit notes, brand schemes and breakage claims." },
+  { key: "sales", label: "Sales", description: "Quotations, sales orders, dispatch and returns." },
+  { key: "purchase", label: "Purchase", description: "Purchase orders, goods receipts (GRN) and shipments." },
   { key: "inventory", label: "Inventory & stock", description: "Stock, ledger, transfers, adjustments, counts, shade lots, labels, samples and display boards." },
   { key: "accounts", label: "Accounts", description: "Receipts, supplier payments, outstanding, party statements and the cheque register." },
   { key: "crm", label: "CRM", description: "Leads, follow-ups, site visits and influencers." },
@@ -21,13 +21,13 @@ export const FEATURE_KEYS = FEATURES.map((f) => f.key) as FeatureKey[];
 export const FEATURE_PARTS = [
   // sales
   { key: "sales.quotations", module: "sales", label: "Quotations", description: "Room-wise quotations, revisions and sharing." },
-  { key: "sales.orders", module: "sales", label: "Sales orders", description: "Orders that reserve stock from one batch." },
+  { key: "sales.orders", module: "sales", label: "Sales orders", description: "Orders that are reserved for the customer or sent to dispatch." },
   { key: "sales.invoices", module: "sales", label: "Invoices", description: "Tax invoices, GST, e-invoice and e-way bill." },
   { key: "sales.challans", module: "sales", label: "Dispatch details", description: "What was sold and its dispatch: delivery challans, vehicles and proof of delivery." },
-  { key: "sales.returns", module: "sales", label: "Returns & credit notes", description: "Sales returns and the credit notes they raise." },
+  { key: "sales.returns", module: "sales", label: "Returns", description: "Goods customers send back." },
   // purchase
   { key: "purchase.orders", module: "purchase", label: "Purchase orders", description: "Orders to suppliers and brands." },
-  { key: "purchase.grn", module: "purchase", label: "Goods receipts (GRN)", description: "Receiving goods with batch, shade and landed cost." },
+  { key: "purchase.grn", module: "purchase", label: "Goods receipts (GRN)", description: "Receiving goods with batch and shade." },
   { key: "purchase.invoices", module: "purchase", label: "Purchase invoices", description: "Supplier bills." },
   { key: "purchase.debitnotes", module: "purchase", label: "Debit notes", description: "Returns of goods to suppliers." },
   { key: "purchase.schemes", module: "purchase", label: "Brand schemes", description: "Supplier incentive schemes and their progress." },
@@ -61,6 +61,29 @@ export const FEATURE_PART_KEYS = FEATURE_PARTS.map((p) => p.key) as FeaturePartK
 export type AnyFeatureKey = FeatureKey | FeaturePartKey;
 export const ALL_FEATURE_KEYS = [...FEATURE_KEYS, ...FEATURE_PART_KEYS] as AnyFeatureKey[];
 
+/**
+ * Money is handled outside this app (client decision, December 2026): only quotations carry amounts. These modules are
+ * switched off for everyone and are not offered under Settings > Modules on/off. Their old records stay in the
+ * database. FINANCE_MODULES=on on the API brings them back (see .env.example).
+ */
+export const FINANCE_FEATURES: readonly AnyFeatureKey[] = [
+  "sales.invoices",
+  "purchase.invoices",
+  "purchase.debitnotes",
+  "purchase.schemes",
+  "purchase.claims",
+  "accounts",
+  "accounts.receipts",
+  "accounts.payments",
+  "accounts.outstanding",
+  "accounts.cheques",
+  "tally",
+];
+
+export function isFinanceFeature(key: AnyFeatureKey): boolean {
+  return FINANCE_FEATURES.includes(key);
+}
+
 /** The saved switches. A part's own value is kept even while its module is off, so it comes back as it was. */
 export type FeatureFlags = Record<AnyFeatureKey, boolean>;
 
@@ -92,9 +115,9 @@ export const ROUTE_FEATURE: Record<string, AnyFeatureKey> = {
   challans: "sales.challans",
   dispatches: "sales.challans",
   "sales-returns": "sales.returns",
-  "credit-notes": "sales.returns",
+  "credit-notes": "sales.invoices",
   sales: "sales",
-  credit: "sales",
+  credit: "accounts.outstanding",
   // purchase
   "purchase-orders": "purchase.orders",
   grns: "purchase.grn",
@@ -121,7 +144,7 @@ export const ROUTE_FEATURE: Record<string, AnyFeatureKey> = {
   followups: "crm.followups",
   "site-visits": "crm.visits",
   influencers: "crm.influencers",
-  "influencer-payouts": "crm.influencers",
+  "influencer-payouts": "accounts.payments",
   crm: "crm",
   // reports
   reports: "reports",
@@ -133,12 +156,14 @@ export const ROUTE_FEATURE: Record<string, AnyFeatureKey> = {
 };
 
 /**
- * Routes whose first segment says one thing but whose action belongs to another part: creating an invoice from an
- * order is "invoices", turning a quotation into an order is "orders". Checked before ROUTE_FEATURE. The module
+ * Routes whose first segment says one thing but whose action belongs to another part: sending an order to dispatch is
+ * "challans", turning a quotation into an order is "orders". Checked before ROUTE_FEATURE. The module
  * switch still applies on top (see featureOn).
  */
 const ROUTE_RULES: [RegExp, AnyFeatureKey][] = [
-  [/^sales-orders\/[^/]+\/invoice/, "sales.invoices"],
+  [/^parties\/[^/]+\/credit/, "accounts.outstanding"],
+  [/^import\/opening-outstanding/, "accounts.outstanding"],
+  [/^sales-orders\/[^/]+\/dispatch/, "sales.challans"],
   [/^quotations\/[^/]+\/convert/, "sales.orders"],
   [/^leads\/[^/]+\/convert/, "sales.quotations"],
   [/^stock\/transfers/, "inventory.transfers"],
@@ -162,6 +187,7 @@ const PAGE_FEATURE: [string, AnyFeatureKey][] = [
   ["/sales/sold", "sales.orders"],
   ["/sales/invoices", "sales.invoices"],
   ["/sales/challans", "sales.challans"],
+  ["/sales/returns/credit", "sales.invoices"],
   ["/sales/returns", "sales.returns"],
   ["/sales", "sales"],
   ["/purchase/orders", "purchase.orders"],

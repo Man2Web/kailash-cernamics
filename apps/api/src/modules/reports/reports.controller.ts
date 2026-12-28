@@ -18,24 +18,24 @@ const reportQuery = z.object({
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 
-  /** Owner/manager dashboard. Stock value only for users who can see cost. */
+  /** Orders, goods sent and what needs attention. No amounts. */
   @Get("dashboard")
   dashboard(@CurrentUser() user: AuthUser, @BranchId() branchId: string) {
     // The attendance QR-screen login holds no permissions at all; it must not read the company's sales figures.
     if (user.permissions.size === 0) throw new ForbiddenException("This account cannot open the dashboard");
-    return this.reports.dashboard(user, branchId);
+    return this.reports.dashboard(branchId);
   }
 
   @Get("reports")
   @Perm("report.read")
-  list(@CurrentUser() user: AuthUser) {
-    return REPORTS.filter((r) => !r.perm || user.permissions.has(r.perm));
+  list() {
+    return REPORTS;
   }
 
   @Get("reports/:name")
   @Perm("report.read")
   run(@Param("name") name: string, @Query(new ZodPipe(reportQuery)) q: z.infer<typeof reportQuery>, @CurrentUser() user: AuthUser) {
     if (q.branchId && !user.branchIds.includes(q.branchId)) q.branchId = undefined;
-    return this.reports.run(name, user, q);
+    return this.reports.run(name, q);
   }
 }

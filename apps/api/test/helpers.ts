@@ -26,7 +26,9 @@ export async function resetDb(prisma: PrismaClient) {
   return seedBase(prisma);
 }
 
-export async function createTestApp(): Promise<TestCtx> {
+/** Finance (invoices, accounts, Tally…) is not part of the app; `finance: true` switches it on for the tests of that code. */
+export async function createTestApp(opts: { finance?: boolean } = {}): Promise<TestCtx> {
+  process.env.FINANCE_MODULES = opts.finance ? "on" : "";
   const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = mod.createNestApplication({ logger: ["error"] });
   configureApp(app);

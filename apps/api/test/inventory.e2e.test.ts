@@ -124,10 +124,9 @@ describe("inventory: ledger, transfers, adjustments, breakage, reports", () => {
     expect(d.body.totals.damaged).toBe(0);
   });
 
-  it("stock value needs cost.read; sales users don't see landed cost", async () => {
-    const v = await owner.get("/api/stock/value");
-    expect(v.status).toBe(200);
-    expect(v.body.totalValuePaise).toBeGreaterThan(0);
+  it("nobody sees stock value or landed cost, not even the Super Admin", async () => {
+    expect((await owner.get("/api/stock/value")).status).toBe(403);
+    expect((await owner.get(`/api/stock/availability?productId=${f.tile.id}`)).body[0].batch.landedCostPaise).toBeUndefined();
     const sales = await loginAs(t.app, "sales@kailashceramics.com");
     expect((await sales.get("/api/stock/value")).status).toBe(403);
     const avail = await sales.get(`/api/stock/availability?productId=${f.tile.id}`);

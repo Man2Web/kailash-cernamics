@@ -4,6 +4,7 @@ import { listQuerySchema, partiesPartySchema, partiesSiteSchema, type PartyInput
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuditService } from "../../core/audit.service";
 import { CreditService } from "../../core/credit.service";
+import { financeOn } from "../../core/settings.service";
 import { Perm } from "../../common/decorators";
 import { ZodPipe } from "../../common/zod.pipe";
 import { paginate, pickFilters, searchWhere } from "../../common/pagination";
@@ -17,13 +18,13 @@ const listSchema = listQuerySchema.extend({
   city: z.string().optional(),
 });
 
-function partyData(p: PartyInput) {
+function partyData({ creditLimitPaise, creditDays, openingBalancePaise, ...p }: PartyInput) {
   return {
     ...p,
     email: p.email || null,
     gstin: p.gstin ? p.gstin.toUpperCase() : null,
-    creditLimitPaise: BigInt(p.creditLimitPaise ?? 0),
-    openingBalancePaise: BigInt(p.openingBalancePaise ?? 0),
+    // the form no longer asks for credit terms: what was saved earlier stays as it is
+    ...(financeOn() ? { creditLimitPaise: BigInt(creditLimitPaise ?? 0), creditDays, openingBalancePaise: BigInt(openingBalancePaise ?? 0) } : {}),
   };
 }
 

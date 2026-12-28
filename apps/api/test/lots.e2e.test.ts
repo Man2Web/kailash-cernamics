@@ -117,7 +117,8 @@ describe("shade & lot control, analysis, reorder planner", () => {
     expect(group.brand.supplier.id).toBe(ids.supplier);
     const item = group.items.find((i: { product: { id: string } }) => i.product.id === ids.p1);
     // position 98 < reorder level 120 → top up to 120, rounded to full boxes
-    expect(item).toMatchObject({ availablePcs: 98, soldPcs: 180, reason: "BELOW_REORDER_LEVEL", suggestedPcs: 24, lastRatePaise: 5000 });
+    expect(item).toMatchObject({ availablePcs: 98, soldPcs: 180, reason: "BELOW_REORDER_LEVEL", suggestedPcs: 24 });
+    expect(item.lastRatePaise).toBeUndefined();
 
     const po = await owner.post(`/api/stock/reorder/purchase-order`, { supplierId: ids.supplier, lines: [{ productId: ids.p1, qtyPcs: item.suggestedPcs }] });
     expect(po.status).toBe(201);

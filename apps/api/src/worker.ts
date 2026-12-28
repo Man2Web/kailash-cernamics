@@ -8,6 +8,7 @@ import { Logger } from "@nestjs/common";
 import { Worker } from "bullmq";
 import IORedis from "ioredis";
 import { PrismaClient } from "@prisma/client";
+import { financeOn } from "./core/settings.service";
 
 /**
  * Background worker (same image as the API, `node dist/worker`). Consumes BullMQ jobs for
@@ -18,6 +19,7 @@ const log = new Logger("Worker");
 const prisma = new PrismaClient();
 
 async function heartbeatCheck() {
+  if (!financeOn()) return;
   const minutes = 15;
   const silent = await prisma.tallyAgent.findMany({
     where: { isActive: true, deletedAt: null, OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: new Date(Date.now() - minutes * 60_000) } }] },

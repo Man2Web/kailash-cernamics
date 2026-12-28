@@ -26,7 +26,7 @@ describe("sold details: reserved order lines with the customer's hold note and d
     Object.assign(ids, { tile: tile.id, customer: customer.id, brand: brand.id });
 
     const order = (date: Date, qtyPcs: number, hold: Record<string, unknown>) =>
-      owner.post("/api/sales-orders", { partyId: customer.id, date, confirm: true, ...hold, lines: [{ productId: tile.id, qtyPcs, priceBasis: "PER_UNIT", enteredRatePaise: 90000 }] });
+      owner.post("/api/sales-orders", { partyId: customer.id, date, route: "RESERVE", ...hold, lines: [{ productId: tile.id, qtyPcs }] });
 
     // 10 days ago, asked to hold 3 days → 7 days over
     const late = await order(daysAgo(10), 8, { customerHoldNote: "Customer asked to hold, site not ready", customerHoldDays: 3 });
@@ -72,7 +72,7 @@ describe("sold details: reserved order lines with the customer's hold note and d
     expect(search.body.items.map((i: any) => i.orderId)).toEqual([ids.fresh]);
   });
 
-  it("changes the hold on a confirmed order, validates days and writes an audit row", async () => {
+  it("changes the hold on a reserved order, validates days and writes an audit row", async () => {
     expect((await owner.patch(`/api/sales-orders/${ids.plain}/hold`, { customerHoldNote: "Hold", customerHoldDays: 0 })).status).toBe(400);
     const r = await owner.patch(`/api/sales-orders/${ids.plain}/hold`, { customerHoldNote: "Customer will collect after painting", customerHoldDays: 10 });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
@@ -83,12 +83,14 @@ describe("sold details: reserved order lines with the customer's hold note and d
     expect(audit?.after).toMatchObject({ customerHoldDays: 10 });
   });
 
-  it("a billed order drops off the list", async () => {
-    const draft = await owner.post(`/api/sales-orders/${ids.fresh}/invoice`);
-    expect(draft.status, JSON.stringify(draft.body)).toBe(201);
-    expect((await owner.post(`/api/invoices/${draft.body.id}/post`)).status).toBe(201);
-    const r = await owner.get("/api/sales-orders/sold");
-    expect(r.body.items.map((i: any) => i.orderId)).not.toContain(ids.fresh);
+  it("what is sent to dispatch drops off the list; the part left behind stays", async () => {
+    const row = async () => (await owner.get("/api/sales-orders/sold")).body.items.find((i: any) => i.orderId === ids.fresh);
+    const line = (await row()).id;
+    const part = await owner.post(`/api/sales-orders/${ids.fresh}/dispatch`, { lines: [{ orderLineId: line, qtyPcs: 8 }] });
+    expect(part.status, JSON.stringify(part.body)).toBe(201);
+    expect((await row()).reservedPcs).toBe(4);
+    expect((await owner.post(`/api/sales-orders/${ids.fresh}/dispatch`)).status).toBe(201);
+    expect(await row()).toBeUndefined();
   });
 
   it("needs permission to change a hold", async () => {

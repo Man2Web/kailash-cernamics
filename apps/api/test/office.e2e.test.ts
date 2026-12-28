@@ -306,16 +306,15 @@ describe("office: employees and attendance", () => {
     expect(me.branches.map((b: { code: string }) => b.code)).toEqual(["VLR"]);
   });
 
-  it("Tally is Super Admin only by default: other roles cannot open it and the dashboard hides its figures", async () => {
-    const mgr = await loginAs(t.app, "manager@kailashceramics.com");
-    expect((await mgr.get("/api/tally/sync")).status).toBe(403);
-    expect((await mgr.get("/api/dashboard")).body.tally).toBeNull();
-    expect((await owner.get("/api/tally/sync")).status).toBe(200);
-    expect((await owner.get("/api/dashboard")).body.tally).not.toBeNull();
+  it("finance is not part of the app: nobody is offered its permissions or can open it", async () => {
+    const offered = (await owner.get("/api/permissions")).body.map((p: { code: string }) => p.code);
+    for (const code of ["invoice.write", "receipt.write", "accounts.read", "tally.read", "cost.read", "approval.credit"]) expect(offered, code).not.toContain(code);
+    expect(offered).toEqual(expect.arrayContaining(["order.write", "dispatch.write", "quotation.write"]));
+    for (const path of ["/api/invoices", "/api/receipts", "/api/outstanding", "/api/purchase-invoices", "/api/debit-notes", "/api/schemes", "/api/tally/sync"]) expect((await owner.get(path)).status, path).toBe(403);
   });
 
   it("Super Admin picks exactly what a new employee can see while creating them", async () => {
-    const codes = ["catalogue.read", "stock.read", "tally.read"];
+    const codes = ["catalogue.read", "stock.read", "crm.read"];
     const c = await owner.post("/api/employees/with-login", {
       employeeNo: "KC-070", name: "Custom Access", email: "custom@test.local", phone: "9876500070", roleId: await roleId("SALES"), password: SEED_PASSWORD,
       access: { useCustomAccess: true, codes },
@@ -325,25 +324,24 @@ describe("office: employees and attendance", () => {
     const me = await custom.get("/api/auth/me");
     expect([...me.body.permissions].sort()).toEqual([...codes].sort());
     expect((await custom.get("/api/products")).status).toBe(200); // catalogue.read
-    expect((await custom.get("/api/invoices")).status).toBe(403); // a Sales role would allow this; the custom choice does not
-    expect((await custom.get("/api/tally/sync")).status).toBe(200); // Tally given on purpose
+    expect((await custom.get("/api/sales-orders")).status).toBe(403); // a Sales role would allow this; the custom choice does not
+    expect((await custom.get("/api/leads")).status).toBe(200); // given on purpose
     expect((await custom.get("/api/attendance/today")).status).toBe(403);
   });
 
   it("Super Admin can change or take away access later, and put the person back on their role", async () => {
     const user = await t.prisma.user.findUniqueOrThrow({ where: { email: "custom@test.local" } });
     const custom = await loginAs(t.app, "custom@test.local");
-    expect((await custom.get("/api/tally/sync")).status).toBe(200);
+    expect((await custom.get("/api/leads")).status).toBe(200);
 
     const hide = await owner.put(`/api/users/${user.id}/access`, { useCustomAccess: true, codes: ["catalogue.read", "stock.read"] });
     expect(hide.status).toBe(200);
     expect(hide.body.effective).toEqual(["catalogue.read", "stock.read"]);
-    expect((await custom.get("/api/tally/sync")).status).toBe(403); // hidden straight away, no re-login needed
+    expect((await custom.get("/api/leads")).status).toBe(403); // hidden straight away, no re-login needed
 
     const back = await owner.put(`/api/users/${user.id}/access`, { useCustomAccess: false, codes: [] });
     expect(back.body.useCustomAccess).toBe(false);
-    expect((await custom.get("/api/invoices")).status).toBe(200); // Sales role defaults apply again
-    expect((await custom.get("/api/tally/sync")).status).toBe(403); // and Tally is not part of any role
+    expect((await custom.get("/api/sales-orders")).status).toBe(200); // Sales role defaults apply again
 
     const shape = await owner.get(`/api/users/${user.id}/access`);
     expect(shape.body).toMatchObject({ roleCode: "SALES", useCustomAccess: false });

@@ -39,18 +39,19 @@ describe("crm: leads, follow-ups, visits, conversion, dashboard, reports", () =>
     expect((await sales.get(`/api/leads/${lead.body.id}`)).body.status).toBe("QUOTED");
   });
 
-  it("dashboard hides stock value from roles without cost access; reports run", async () => {
+  it("dashboard and reports count goods, never money", async () => {
     const owner = await loginAs(t.app);
     const d = await owner.get("/api/dashboard");
     expect(d.status).toBe(200);
-    expect(typeof d.body.stockValuePaise).toBe("number");
-    const sales = await loginAs(t.app, "sales@kailashceramics.com");
-    expect((await sales.get("/api/dashboard")).body.stockValuePaise).toBeNull();
-    for (const r of ["sales-by-brand", "outstanding-summary", "movers-by-shade", "influencer-performance"]) {
-      const res = await owner.get(`/api/reports/${r}`);
-      expect(res.status, r).toBe(200);
-      expect(Array.isArray(res.body.columns)).toBe(true);
+    expect(d.body).toMatchObject({ ordersToday: 0, sentToday: { boxes: 0, units: 0, sqft: 0 }, reservedOrders: 0, toDispatch: 0, onTheWay: 0 });
+    expect(JSON.stringify(d.body)).not.toMatch(/Paise|tally/);
+    const list = (await owner.get("/api/reports")).body as { key: string }[];
+    expect(list.length).toBeGreaterThan(5);
+    for (const { key } of list) {
+      const res = await owner.get(`/api/reports/${key}`);
+      expect(res.status, key).toBe(200);
+      expect(res.body.columns.every((c: { type: string }) => ["text", "number", "date"].includes(c.type)), key).toBe(true);
     }
-    expect((await sales.get("/api/reports/margin-by-brand")).status).toBe(403);
+    for (const gone of ["margin-by-brand", "outstanding-summary", "sales-by-brand"]) expect((await owner.get(`/api/reports/${gone}`)).status, gone).toBe(400);
   });
 });

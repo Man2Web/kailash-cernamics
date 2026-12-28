@@ -56,7 +56,8 @@ describe("godown operations: stock counts, labels/scan, inter-branch transit", (
 
     const owner = await loginAs(t.app);
     const full = await owner.get(`/api/stock/counts/${created.body.id}`);
-    expect(full.body.variance).toMatchObject({ minusPcs: -2, linesDiffering: 1, valuePaise: -26000 });
+    expect(full.body.variance).toMatchObject({ minusPcs: -2, linesDiffering: 1 });
+    expect(full.body.variance.valuePaise).toBeUndefined();
     const approval = await t.prisma.approvalRequest.findFirstOrThrow({ where: { refType: "stock_count", refId: created.body.id } });
     expect((await owner.post(`/api/approvals/${approval.id}/decide`, { approve: true })).status).toBe(201);
     expect(await bal({ rackId: rackA1.id, stockType: "SALEABLE" })).toBe(78);
@@ -77,7 +78,7 @@ describe("godown operations: stock counts, labels/scan, inter-branch transit", (
     const b = await owner.get(`/api/scan/resolve?code=${encodeURIComponent(`GC:B:${batchA.id}`)}`);
     expect(b.body.kind).toBe("BATCH");
     expect(b.body.totals.saleable).toBe(78);
-    expect(b.body.batch.landedCostPaise).toBeDefined();
+    expect(b.body.batch.landedCostPaise).toBeUndefined(); // cost is not shown to anyone
     const r = await owner.get(`/api/scan/resolve?code=${encodeURIComponent(`GC:R:${rackA1.id}`)}`);
     expect(r.body.kind).toBe("RACK");
     expect(r.body.items[0].qtyPcs).toBe(78);

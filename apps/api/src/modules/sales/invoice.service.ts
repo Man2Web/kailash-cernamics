@@ -6,6 +6,7 @@ import { NumberingService } from "../../core/numbering.service";
 import { SettingsService } from "../../core/settings.service";
 import { LedgerService } from "../../core/ledger.service";
 import { TallyQueueService } from "../../core/tally-queue.service";
+import { otherShadesAtSite } from "../../core/goods-out";
 import { ctx, stampCreate, stampUpdate } from "../../common/context";
 import { addDays, loadProducts, normaliseQty, pickBatch, productInclude, resolvePlace, spec } from "./sales.common";
 import { OrderService } from "./order.service";
@@ -152,40 +153,6 @@ export class InvoiceService {
     }
   }
 
-  /** Invoice the remaining quantity of a confirmed order (draft; batches come from the reservation). */
-  async fromOrder(orderId: string, branchId: string) {
-    return this.prisma.tx(async (tx) => {
-      const o = await tx.salesOrder.findFirst({ where: { id: orderId, branchId, deletedAt: null }, include: { lines: { where: { deletedAt: null } } } });
-      if (!o) throw new NotFoundException("Sales order not found");
-      if (!["APPROVED", "PARTIAL"].includes(o.status)) throw new BadRequestException("Confirm the order before invoicing");
-      const open = o.lines.filter((l) => l.qtyPcs > l.invoicedPcs);
-      if (!open.length) throw new BadRequestException("Everything on this order is already invoiced");
-      const drafts = await tx.invoice.count({ where: { salesOrderId: orderId, status: "DRAFT", deletedAt: null } });
-      if (drafts) throw new BadRequestException("A draft invoice for this order already exists");
-      const inv = await this.createInTx(tx, branchId, {
-        partyId: o.partyId,
-        siteId: o.siteId,
-        influencerId: o.influencerId,
-        salesOrderId: o.id,
-        placeOfSupply: o.placeOfSupply,
-        notes: o.notes,
-        transportPaise: Number(o.transportPaise),
-        loadingPaise: Number(o.loadingPaise),
-        lines: open.map((l) => ({
-          productId: l.productId,
-          batchId: l.batchId,
-          godownId: l.godownId,
-          orderLineId: l.id,
-          qtyPcs: l.qtyPcs - l.invoicedPcs,
-          priceBasis: "PER_UNIT" as const,
-          enteredRatePaise: Number(l.ratePaise),
-          discountPct: l.discountPct,
-        })),
-      });
-      return inv;
-    });
-  }
-
   async post(id: string, branchId: string) {
     return this.prisma.tx(async (tx) => {
       const inv = await tx.invoice.findFirst({ where: { id, branchId, deletedAt: null } });
@@ -216,14 +183,14 @@ export class InvoiceService {
       let batchId = line.batchId;
       let godownId = line.godownId;
       if (orderLine?.batchId && orderLine.godownId) {
-        if (line.qtyPcs > orderLine.qtyPcs - orderLine.invoicedPcs) throw new BadRequestException(`More than ordered for ${line.product.sku}`);
+        if (line.qtyPcs > orderLine.qtyPcs - orderLine.outPcs) throw new BadRequestException(`More than ordered for ${line.product.sku}`);
         batchId = orderLine.batchId;
         godownId = orderLine.godownId;
         // release the reservation, then take the stock out
         await this.ledger.post(tx, [
           { branchId: inv.branchId, productId: line.productId, batchId, godownId, qtyPcs: -line.qtyPcs, stockType: "RESERVED", refType: "INVOICE", refId: inv.id, refLineId: line.id },
         ]);
-        await tx.salesOrderLine.update({ where: { id: orderLine.id }, data: { invoicedPcs: { increment: line.qtyPcs } } });
+        await tx.salesOrderLine.update({ where: { id: orderLine.id }, data: { outPcs: { increment: line.qtyPcs } } });
         orderIds.add(orderLine.orderId);
       } else {
         const pick = await pickBatch(tx, this.ledger, line.product, line.qtyPcs, inv.branchId, { batchId, godownId }, line.id);
@@ -292,7 +259,7 @@ export class InvoiceService {
           { branchId: inv.branchId, productId: line.productId, batchId: line.batchId, godownId: line.godownId, qtyPcs: line.qtyPcs, stockType: "SALEABLE", refType: "INVOICE_CANCEL", refId: inv.id, refLineId: line.id, ratePaise: line.ratePaise, note: inv.number },
         ]);
         if (line.orderLineId) {
-          const ol = await tx.salesOrderLine.update({ where: { id: line.orderLineId }, data: { invoicedPcs: { decrement: line.qtyPcs } } });
+          const ol = await tx.salesOrderLine.update({ where: { id: line.orderLineId }, data: { outPcs: { decrement: line.qtyPcs } } });
           const order = await tx.salesOrder.findUniqueOrThrow({ where: { id: ol.orderId } });
           if (order.status !== "CANCELLED") {
             await this.ledger.post(tx, [
@@ -320,7 +287,7 @@ export class InvoiceService {
     const out: { productId: string; sku: string; shade: string; earlierShades: string[]; message: string }[] = [];
     for (const l of inv.lines) {
       if (!l.batch || l.product.uomType !== "PIECE_BOX_AREA") continue;
-      const earlier = await this.shadeCheck(db, inv.siteId, l.productId, l.batch.shadeCode, invoiceId);
+      const earlier = await otherShadesAtSite(db, inv.siteId, l.productId, l.batch.shadeCode, invoiceId);
       if (earlier.length) {
         out.push({
           productId: l.productId,
@@ -332,18 +299,5 @@ export class InvoiceService {
       }
     }
     return out;
-  }
-
-  async shadeCheck(db: Tx | PrismaService, siteId: string, productId: string, shadeCode: string, excludeInvoiceId?: string) {
-    const prev = await db.invoiceLine.findMany({
-      where: {
-        productId,
-        deletedAt: null,
-        batchId: { not: null },
-        invoice: { siteId, status: "POSTED", deletedAt: null, ...(excludeInvoiceId ? { id: { not: excludeInvoiceId } } : {}) },
-      },
-      include: { batch: { select: { shadeCode: true } } },
-    });
-    return [...new Set(prev.map((p) => p.batch!.shadeCode))].filter((s) => s !== shadeCode);
   }
 }

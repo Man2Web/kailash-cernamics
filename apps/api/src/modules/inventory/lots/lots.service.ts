@@ -18,6 +18,7 @@ import {
   type StockAnalysisGroup,
 } from "@gc/shared";
 import { PrismaService } from "../../../prisma/prisma.service";
+import { goodsOut, SALES_REF_TYPES } from "../../../core/goods-out";
 import { AuditService } from "../../../core/audit.service";
 import { NumberingService } from "../../../core/numbering.service";
 import { stampCreate } from "../../../common/context";
@@ -54,9 +55,6 @@ const batchCard = {
   landedCostPaise: true,
   variant: { select: { id: true, skuSuffix: true, name: true } },
 } satisfies Prisma.BatchSelect;
-
-/** Outward sales movements (net of invoice cancellations) used for sales speed. */
-const SALES_REF_TYPES = ["INVOICE", "INVOICE_CANCEL"];
 
 function requiredPieces(q: { qty: number; unit: string; wastagePct: number }, p: UnitSpec): number {
   const tile = p.uomType === "PIECE_BOX_AREA" && p.pcsPerBox && p.sqftPerBox;
@@ -166,33 +164,22 @@ export class LotsService {
       batchNo: string | null;
       shadeCode: string | null;
       caliber: string | null;
-      invoiceId: string;
-      invoiceNo: string | null;
+      docNo: string | null;
       date: Date;
       qtyPcs: number;
       inStockPcs: number;
     } = null;
     if (q.partyId || q.siteId) {
-      const line = await this.prisma.invoiceLine.findFirst({
-        where: {
-          productId: product.id,
-          deletedAt: null,
-          batchId: { not: null },
-          invoice: { status: "POSTED", deletedAt: null, ...(q.siteId ? { siteId: q.siteId } : { partyId: q.partyId }) },
-        },
-        orderBy: { invoice: { date: "desc" } },
-        include: { batch: { select: { batchNo: true, shadeCode: true, caliber: true } }, invoice: { select: { id: true, number: true, date: true } } },
-      });
-      if (line) {
-        const s = line.batchId ? stock.get(line.batchId) : undefined;
+      const line = (await goodsOut(this.prisma, { productId: product.id, ...(q.siteId ? { siteId: q.siteId } : { partyId: q.partyId }) })).find((l) => l.batch);
+      if (line?.batch) {
+        const s = stock.get(line.batch.id);
         lastDelivery = {
-          batchId: line.batchId,
-          batchNo: line.batch?.batchNo ?? null,
-          shadeCode: line.batch?.shadeCode ?? null,
-          caliber: line.batch?.caliber ?? null,
-          invoiceId: line.invoice.id,
-          invoiceNo: line.invoice.number,
-          date: line.invoice.date,
+          batchId: line.batch.id,
+          batchNo: line.batch.batchNo,
+          shadeCode: line.batch.shadeCode,
+          caliber: line.batch.caliber,
+          docNo: line.docNo,
+          date: line.date,
           qtyPcs: line.qtyPcs,
           inStockPcs: s ? s.saleable - s.reserved : 0,
         };
@@ -320,7 +307,7 @@ export class LotsService {
       this.batchAges(batchIds),
       this.prisma.stockLedger.groupBy({
         by: ["batchId"],
-        where: { batchId: { in: batchIds }, refType: "INVOICE", stockType: "SALEABLE", qtyPcs: { lt: 0 } },
+        where: { batchId: { in: batchIds }, refType: { in: ["CHALLAN", "INVOICE"] }, stockType: "SALEABLE", qtyPcs: { lt: 0 } },
         _max: { postedAt: true },
       }),
     ]);
@@ -386,28 +373,16 @@ export class LotsService {
   // ---------------------------------------------------------------- site history
 
   async siteHistory(q: { partyId?: string; siteId?: string; productId?: string }) {
-    const lines = await this.prisma.invoiceLine.findMany({
-      where: {
-        deletedAt: null,
-        ...(q.productId ? { productId: q.productId } : {}),
-        invoice: { status: "POSTED", deletedAt: null, ...(q.siteId ? { siteId: q.siteId } : { partyId: q.partyId }) },
-      },
-      include: {
-        product: { select: productCard },
-        batch: { select: { id: true, batchNo: true, shadeCode: true, caliber: true, grade: true } },
-        invoice: { select: { id: true, number: true, date: true, site: { select: { id: true, name: true } } } },
-      },
-      orderBy: { invoice: { date: "desc" } },
-      take: 500,
-    });
+    const lines = (await goodsOut(this.prisma, { ...(q.siteId ? { siteId: q.siteId } : { partyId: q.partyId }), ...(q.productId ? { productId: q.productId } : {}) })).slice(0, 500);
     const byProduct = new Map<string, { product: (typeof lines)[number]["product"]; deliveries: unknown[]; shades: Set<string>; totalPcs: number }>();
     for (const l of lines) {
-      const g = byProduct.get(l.productId) ?? { product: l.product, deliveries: [], shades: new Set<string>(), totalPcs: 0 };
+      const g = byProduct.get(l.product.id) ?? { product: l.product, deliveries: [], shades: new Set<string>(), totalPcs: 0 };
       g.deliveries.push({
-        invoiceId: l.invoice.id,
-        invoiceNo: l.invoice.number,
-        date: l.invoice.date,
-        site: l.invoice.site,
+        docType: l.source,
+        docId: l.docId,
+        docNo: l.docNo,
+        date: l.date,
+        site: l.site,
         batchId: l.batch?.id ?? null,
         batchNo: l.batch?.batchNo ?? null,
         shadeCode: l.batch?.shadeCode ?? null,
@@ -417,7 +392,7 @@ export class LotsService {
       });
       if (l.batch && l.batch.shadeCode !== "-") g.shades.add(l.batch.shadeCode);
       g.totalPcs += l.qtyPcs;
-      byProduct.set(l.productId, g);
+      byProduct.set(l.product.id, g);
     }
     return [...byProduct.values()].map((g) => ({
       product: g.product,

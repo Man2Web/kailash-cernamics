@@ -9,6 +9,7 @@ import { CoreModule } from "./core/core.module";
 import { AuthModule } from "./auth/auth.module";
 import { AuthGuard } from "./common/guards";
 import { IdempotencyInterceptor } from "./common/idempotency.interceptor";
+import { MoneyInterceptor } from "./common/money.interceptor";
 import { AllExceptionsFilter } from "./common/exception.filter";
 import { requestContext } from "./common/context";
 import { OrgModule } from "./modules/org/org.module";
@@ -53,6 +54,8 @@ import { GoliveModule } from "./modules/golive/golive.module";
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: FeatureGuard },
     { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
+    // inside the idempotency one, so a stored answer is already without amounts
+    { provide: APP_INTERCEPTOR, useClass: MoneyInterceptor },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
 })

@@ -26,20 +26,20 @@ export const PERMISSIONS = {
   "sample.write": "Issue and receive back samples, manage display boards",
   "claim.write": "Raise and settle supplier breakage claims",
   // Purchase
-  "purchase.read": "View purchase orders, GRNs and purchase invoices",
-  "purchase.write": "Create purchase orders, GRNs, purchase invoices and debit notes",
+  "purchase.read": "View purchase orders and GRNs",
+  "purchase.write": "Create purchase orders and GRNs",
   "scheme.write": "Manage brand schemes and claims",
   // Shipments from the factory (sales see them to take orders on stock that is on the way)
   "shipment.read": "View loads on the way from the factory and their items",
   "shipment.write": "Enter factory loads and update where they are",
   // Sales
-  "sales.read": "View quotations, orders, invoices and challans",
+  "sales.read": "View quotations, sales orders and dispatch",
   "quotation.write": "Create and edit quotations",
-  "order.write": "Create sales orders",
+  "order.write": "Create sales orders, reserve stock and send orders to dispatch",
   "invoice.write": "Create and post invoices",
   "invoice.cancel": "Cancel posted invoices",
-  "dispatch.write": "Create challans and dispatches",
-  "return.write": "Create sales returns and credit notes",
+  "dispatch.write": "Send goods out (stock goes down) and mark them delivered",
+  "return.write": "Take back goods customers return",
   // Accounts
   "accounts.read": "View receipts, payments and outstanding",
   "receipt.write": "Record receipts",
@@ -66,6 +66,30 @@ export const PERMISSIONS = {
 
 export type PermissionCode = keyof typeof PERMISSIONS;
 export const PERMISSION_CODES = Object.keys(PERMISSIONS) as PermissionCode[];
+
+/**
+ * Permissions that only make sense with the finance modules, which are not part of this app (see FINANCE_FEATURES).
+ * The API ignores them on every login, so costs, stock values and accounts stay hidden whatever a role says, and they
+ * are not offered when setting up roles or a person's access.
+ */
+export const FINANCE_PERMISSIONS: readonly PermissionCode[] = [
+  "cost.read",
+  "scheme.write",
+  "claim.write",
+  "invoice.write",
+  "invoice.cancel",
+  "accounts.read",
+  "receipt.write",
+  "payment.write",
+  "approval.discount",
+  "approval.credit",
+  "tally.read",
+  "tally.write",
+];
+
+export function isFinancePermission(code: string): boolean {
+  return (FINANCE_PERMISSIONS as readonly string[]).includes(code);
+}
 
 export function permissionModule(code: string): string {
   return code.split(".")[0];

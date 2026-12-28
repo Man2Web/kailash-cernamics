@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import { z } from "zod";
 import {
   listQuerySchema,
+  isFinancePermission,
   PERMISSION_CODES,
   userAccessSchema,
   usersCreateSchema,
@@ -11,6 +12,7 @@ import {
   usersUpdateSchema,
 } from "@gc/shared";
 import { assertSuperAdmin } from "../../common/super-admin";
+import { financeOn } from "../../core/settings.service";
 import { PrismaService, Tx } from "../../prisma/prisma.service";
 import { AuditService } from "../../core/audit.service";
 import { CurrentUser, Perm } from "../../common/decorators";
@@ -207,8 +209,9 @@ export class UsersController {
   // ---- roles & permission matrix
   @Get("permissions")
   @Perm("user.read")
-  permissions() {
-    return this.prisma.permission.findMany({ orderBy: [{ module: "asc" }, { code: "asc" }] });
+  async permissions() {
+    const all = await this.prisma.permission.findMany({ orderBy: [{ module: "asc" }, { code: "asc" }] });
+    return financeOn() ? all : all.filter((p) => !isFinancePermission(p.code));
   }
 
   @Get("roles")

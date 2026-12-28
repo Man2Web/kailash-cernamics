@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { z } from "zod";
 import {
   listQuerySchema,
@@ -7,6 +7,7 @@ import {
   salesDeliverSchema,
   salesDispatchSchema,
   salesInvoiceSchema,
+  salesOrderDispatchSchema,
   salesOrderHoldSchema,
   salesOrderSchema,
   salesQuotationSchema,
@@ -15,7 +16,9 @@ import {
   salesSplitSchema,
   DISPATCH_PERIODS,
   DISPATCH_STATES,
+  ORDER_STAGES,
   type SalesInvoiceInput,
+  type SalesOrderDispatchInput,
   type SalesOrderHoldInput,
   type SalesOrderInput,
   SOLD_HOLD_FILTERS,
@@ -27,9 +30,10 @@ import { LedgerService } from "../../core/ledger.service";
 import { BranchId, Perm } from "../../common/decorators";
 import { ZodPipe } from "../../common/zod.pipe";
 import { paginate } from "../../common/pagination";
+import { activeDispatch, otherShadesAtSite } from "../../core/goods-out";
 import { docWhere, priceFor } from "./sales.common";
 import { QuotationService } from "./quotation.service";
-import { OrderService, type SoldDetailsQuery } from "./order.service";
+import { orderStage, OrderService, type SoldDetailsQuery, stageInclude, stageWhere } from "./order.service";
 import { InvoiceService } from "./invoice.service";
 import { DispatchService, type DispatchDetailsQuery } from "./dispatch.service";
 import { ReturnService } from "./return.service";
@@ -61,6 +65,8 @@ const docListSchema = listQuerySchema.extend({
   item: z.string().trim().max(100).optional(),
 });
 type DocList = z.infer<typeof docListSchema>;
+const orderListSchema = docListSchema.omit({ status: true }).extend({ stage: z.enum(ORDER_STAGES).optional() });
+const searchSchema = z.object({ q: z.string().trim().max(100).optional() });
 const party = { select: { id: true, name: true, phone: true } };
 
 @Controller("quotations")
@@ -132,16 +138,19 @@ export class SalesOrdersController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly svc: OrderService,
-    private readonly invoices: InvoiceService,
   ) {}
 
   @Get()
   @Perm("sales.read")
-  list(@Query(new ZodPipe(docListSchema)) q: DocList, @BranchId() branchId: string) {
-    return paginate(this.prisma.salesOrder, q, { where: docWhere(q, branchId, "number", { lines: true, site: true }), include: { party }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
+  async list(@Query(new ZodPipe(orderListSchema)) q: z.infer<typeof orderListSchema>, @BranchId() branchId: string) {
+    const where = docWhere(q, branchId, "number", { lines: true, site: true });
+    // kept apart from the search's own OR/AND
+    if (q.stage) where.AND = [...((where.AND as object[] | undefined) ?? []), stageWhere(q.stage)];
+    const page = await paginate(this.prisma.salesOrder, q, { where, include: { party, ...stageInclude }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
+    return { ...page, items: (page.items as any[]).map(({ challans, ...o }) => ({ ...o, stage: orderStage({ status: o.status, challans }) })) };
   }
 
-  /** Sold details: reserved stock of confirmed orders with the customer's hold note and days left. */
+  /** Sold details: goods reserved for customers, not sent to dispatch yet, with the hold note and days left. */
   @Get("sold")
   @Perm("sales.read")
   sold(@Query(new ZodPipe(soldListSchema)) q: SoldDetailsQuery, @BranchId() branchId: string) {
@@ -172,10 +181,18 @@ export class SalesOrdersController {
     return this.svc.update(id, branchId, body);
   }
 
-  @Post(":id/confirm")
+  /** Hold the order's stock for the customer. */
+  @Post(":id/reserve")
   @Perm("order.write")
-  confirm(@Param("id") id: string, @BranchId() branchId: string) {
-    return this.svc.confirm(id, branchId);
+  reserve(@Param("id") id: string, @BranchId() branchId: string) {
+    return this.svc.reserveOrder(id, branchId);
+  }
+
+  /** Put the order, or part of it, on the godown's dispatch list. */
+  @Post(":id/dispatch")
+  @Perm("order.write")
+  dispatch(@Param("id") id: string, @Body(new ZodPipe(salesOrderDispatchSchema)) body: SalesOrderDispatchInput, @BranchId() branchId: string) {
+    return this.svc.sendToDispatch(id, branchId, body);
   }
 
   @Post(":id/lines/:lineId/split")
@@ -188,12 +205,6 @@ export class SalesOrdersController {
   @Perm("order.write")
   cancel(@Param("id") id: string, @Body(new ZodPipe(salesCancelSchema)) body: { reason: string }, @BranchId() branchId: string) {
     return this.svc.cancel(id, branchId, body.reason);
-  }
-
-  @Post(":id/invoice")
-  @Perm("invoice.write")
-  invoice(@Param("id") id: string, @BranchId() branchId: string) {
-    return this.invoices.fromOrder(id, branchId);
   }
 }
 
@@ -210,20 +221,6 @@ export class InvoicesController {
     const where: any = docWhere(q, branchId, "number", { lines: true, site: true });
     if (q.syncStatus) where.syncStatus = q.syncStatus;
     return paginate(this.prisma.invoice, q, { where, include: { party }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
-  }
-
-  @Get("shade-check")
-  @Perm("sales.read")
-  async shadeCheck(@Query(new ZodPipe(z.object({ siteId: z.string().min(1), productId: z.string().min(1), batchId: z.string().min(1) }))) q: { siteId: string; productId: string; batchId: string }) {
-    const batch = await this.prisma.batch.findUnique({ where: { id: q.batchId } });
-    if (!batch) throw new BadRequestException("Batch not found");
-    const earlierShades = await this.svc.shadeCheck(this.prisma, q.siteId, q.productId, batch.shadeCode);
-    return {
-      mismatch: earlierShades.length > 0,
-      shade: batch.shadeCode,
-      earlierShades,
-      message: earlierShades.length ? `This site earlier received shade ${earlierShades.join(", ")}; you picked ${batch.shadeCode}` : null,
-    };
   }
 
   @Get(":id")
@@ -269,7 +266,12 @@ export class DispatchController {
   list(@Query(new ZodPipe(docListSchema)) q: DocList, @BranchId() branchId: string) {
     return paginate(this.prisma.deliveryChallan, q, {
       where: docWhere(q, branchId),
-      include: { party, invoice: { select: { id: true, number: true } }, dispatches: { where: { deletedAt: null }, select: { id: true, deliveredAt: true, vehicle: { select: { number: true } } } } },
+      include: {
+        party,
+        invoice: { select: { id: true, number: true } },
+        salesOrder: { select: { id: true, number: true } },
+        dispatches: { where: activeDispatch, select: { id: true, dispatchedAt: true, deliveredAt: true, vehicle: { select: { number: true } } } },
+      },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     });
   }
@@ -286,6 +288,21 @@ export class DispatchController {
   @Perm("sales.read")
   dispatchSummary(@Query(new ZodPipe(z.object({ period: z.enum(DISPATCH_PERIODS).optional() }))) q: { period?: (typeof DISPATCH_PERIODS)[number] }, @BranchId() branchId: string) {
     return this.svc.dispatchSummary(branchId, q);
+  }
+
+  /** Older invoices with goods still to deliver (for making their delivery). */
+  @Get("challans/invoices")
+  @Perm("sales.read")
+  async invoicesToDeliver(@Query(new ZodPipe(searchSchema)) q: z.infer<typeof searchSchema>, @BranchId() branchId: string) {
+    return { items: await this.svc.invoicesToDeliver(branchId, q.q) };
+  }
+
+  @Get("challans/invoices/:id")
+  @Perm("sales.read")
+  async invoiceToDeliver(@Param("id") id: string, @BranchId() branchId: string) {
+    const [invoice] = await this.svc.invoicesToDeliver(branchId, undefined, id);
+    if (!invoice) throw new NotFoundException("Everything on this invoice is already on a challan");
+    return invoice;
   }
 
   @Get("challans/:id")
@@ -328,14 +345,27 @@ export class ReturnsController {
 
   @Get("sales-returns")
   @Perm("sales.read")
-  list(@Query(new ZodPipe(docListSchema)) q: DocList, @BranchId() branchId: string) {
-    return paginate(this.prisma.salesReturn, q, { where: docWhere(q, branchId), include: { party, invoice: { select: { id: true, number: true } } }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
+  async list(@Query(new ZodPipe(docListSchema)) q: DocList, @BranchId() branchId: string) {
+    const page = await paginate(this.prisma.salesReturn, q, {
+      where: docWhere(q, branchId),
+      include: { party, invoice: { select: { id: true, number: true } }, challan: { select: { id: true, number: true } } },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+    });
+    return page;
   }
 
-  @Get("sales-returns/returnable/:invoiceId")
+  /** What goods can come back from: deliveries that were sent, and older invoices. */
+  @Get("sales-returns/sources")
   @Perm("sales.read")
-  returnable(@Param("invoiceId") invoiceId: string) {
-    return this.svc.returnedByLine(invoiceId);
+  async sources(@Query(new ZodPipe(searchSchema)) q: z.infer<typeof searchSchema>, @BranchId() branchId: string) {
+    return { items: await this.svc.sources(branchId, q.q) };
+  }
+
+  /** One of them, with how much of each line can still come back. */
+  @Get("sales-returns/sources/:key")
+  @Perm("sales.read")
+  source(@Param("key") key: string, @BranchId() branchId: string) {
+    return this.svc.source(branchId, key);
   }
 
   @Get("sales-returns/:id")
@@ -357,7 +387,7 @@ export class ReturnsController {
   }
 }
 
-/** Helpers for the billing screens: per-batch availability and default price. */
+/** Helpers for the quotation and order screens: per-batch availability, default price and the shade a site already has. */
 @Controller("sales")
 export class SalesLookupController {
   constructor(
@@ -381,6 +411,20 @@ export class SalesLookupController {
       grade: r.batch?.grade,
       godownName: r.godown?.name,
     }));
+  }
+
+  @Get("shade-check")
+  @Perm("sales.read")
+  async shadeCheck(@Query(new ZodPipe(z.object({ siteId: z.string().min(1), productId: z.string().min(1), batchId: z.string().min(1) }))) q: { siteId: string; productId: string; batchId: string }) {
+    const batch = await this.prisma.batch.findUnique({ where: { id: q.batchId } });
+    if (!batch) throw new BadRequestException("Batch not found");
+    const earlierShades = await otherShadesAtSite(this.prisma, q.siteId, q.productId, batch.shadeCode);
+    return {
+      mismatch: earlierShades.length > 0,
+      shade: batch.shadeCode,
+      earlierShades,
+      message: earlierShades.length ? `This site earlier received shade ${earlierShades.join(", ")}; you picked ${batch.shadeCode}` : null,
+    };
   }
 
   @Get("price")

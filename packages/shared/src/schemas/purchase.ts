@@ -7,8 +7,8 @@ const paise = z.coerce.number().int().min(0);
 export const purchaseOrderLineSchema = z.object({
   productId: z.string().min(1, "Product is required"),
   qtyPcs: z.coerce.number().int().positive("Quantity must be more than 0"),
-  /** per piece (per unit for sanitary) */
-  ratePaise: paise,
+  /** per piece (per unit for sanitary); the order screen asks for no rates */
+  ratePaise: paise.default(0),
   gstRate: z.coerce.number().min(0).max(28).default(18),
 });
 

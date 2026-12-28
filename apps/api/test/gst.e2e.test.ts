@@ -7,7 +7,7 @@ describe("gst: e-invoice and e-way bill", () => {
   const ids: Record<string, string> = {};
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ finance: true });
     owner = await loginAs(t.app);
     const p = t.prisma;
     const brand = await p.brand.create({ data: { name: "Kajaria" } });

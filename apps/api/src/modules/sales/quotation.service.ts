@@ -304,14 +304,14 @@ export class QuotationService {
     return { text, printUrl, whatsappUrl: salesWhatsAppLink(phone, text), phone };
   }
 
-  /** One click quote → sales order, keeping prices. The order starts as a draft to pick batches. */
+  /** One click quote → sales order: the customer and items are copied, the amounts stay on the quotation. The order starts as a draft, to be reserved or sent to dispatch. */
   async convert(id: string, branchId: string) {
     const q = await this.get(id, branchId);
     if (q.status === "CONVERTED") throw new BadRequestException("Already converted");
     if (q.status === "EXPIRED" || q.status === "REJECTED") throw new BadRequestException(`Quotation is ${q.status.toLowerCase()}`);
     if (!q.partyId) throw new BadRequestException("Pick a customer on the quotation before converting");
     const lines = [...q.rooms.flatMap((r) => r.areas.flatMap((a) => a.lines)), ...q.lines];
-    return this.prisma.tx(async (tx) => {
+    const orderId = await this.prisma.tx(async (tx) => {
       const order = await this.orders.createInTx(tx, branchId, {
         partyId: q.partyId!,
         siteId: q.siteId,
@@ -319,20 +319,12 @@ export class QuotationService {
         quotationId: q.id,
         placeOfSupply: q.placeOfSupply,
         notes: q.notes,
-        transportPaise: Number(q.transportPaise),
-        loadingPaise: Number(q.loadingPaise),
-        confirm: false,
-        lines: lines.map((l) => ({
-          productId: l.productId,
-          qtyPcs: l.qtyPcs,
-          priceBasis: l.priceBasis,
-          enteredRatePaise: Number(l.enteredRatePaise),
-          discountPct: l.discountPct,
-        })),
+        lines: lines.map((l) => ({ productId: l.productId, qtyPcs: l.qtyPcs })),
       });
       await tx.quotation.update({ where: { id: q.id }, data: { status: "CONVERTED", salesOrderId: order.id, ...stampUpdate() } });
       await this.audit.log({ entity: "quotation", entityId: q.id, action: "convert", after: { salesOrderId: order.id } }, tx);
-      return order;
+      return order.id;
     });
+    return this.orders.get(orderId, branchId);
   }
 }
