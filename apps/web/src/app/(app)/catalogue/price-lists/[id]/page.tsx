@@ -27,6 +27,9 @@ interface PickedProduct {
   uomType: string;
   pcsPerBox: number | null;
   sqftPerBox: number | null;
+  brand?: { name: string } | null;
+  series?: { name: string } | null;
+  size?: { name: string } | null;
 }
 
 export default function PriceListItemsPage({ params }: { params: Promise<{ id: string }> }) {
@@ -62,6 +65,7 @@ export default function PriceListItemsPage({ params }: { params: Promise<{ id: s
                   if (item) setBasis(item.uomType === "PIECE_BOX_AREA" ? "PER_SQFT" : "PER_UNIT");
                 }}
                 getLabel={(p) => `${p.sku} · ${p.name}`}
+                getDescription={(p) => [p.brand?.name, p.series?.name, p.size?.name].filter(Boolean).join(" · ")}
               />
             </FieldShell>
             <FieldShell label="Price basis">

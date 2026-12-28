@@ -173,7 +173,7 @@ export function ProductForm({ product, initial, onSaved, onCancel }: { product?:
                 form.setValue("unitName", isTile ? "pcs" : "nos");
               }}
             />
-            <EntityField control={form.control} name="seriesId" label="Series" endpoint="/series" params={values.brandId ? { brandId: values.brandId } : undefined} getLabel={(s) => s.name} buildNew={(t) => ({ name: t, brandId: values.brandId || null })} />
+            <EntityField control={form.control} name="seriesId" label="Series" endpoint="/series" params={values.brandId ? { brandId: values.brandId } : undefined} getLabel={(s) => s.name} getDescription={(s) => s.brand?.name} buildNew={(t) => ({ name: t, brandId: values.brandId || null })} />
             <EntityField<ProductInput, SizeOption>
               control={form.control}
               name="sizeId"

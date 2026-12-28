@@ -46,6 +46,8 @@ interface Named {
 
 interface ProductOption extends Named {
   sku: string;
+  brand?: { name: string } | null;
+  series?: { name: string } | null;
   size?: { name: string } | null;
 }
 
@@ -98,7 +100,7 @@ export default function CheckStockPage() {
               value={productId}
               onChange={(id) => setProductId(id)}
               getLabel={(p) => p.name}
-              getDescription={(p) => [p.sku, p.size?.name].filter(Boolean).join(" · ")}
+              getDescription={(p) => [p.sku, p.brand?.name, p.series?.name, p.size?.name].filter(Boolean).join(" · ")}
               clearable
               placeholder="Search name or code…"
             />

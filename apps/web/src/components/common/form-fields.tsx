@@ -186,7 +186,8 @@ function collectOptions(children: React.ReactNode, out: { value: string; label: 
 }
 
 /**
- * Drop-in replacement for <select>: a text box that suggests matching options as you type.
+ * Drop-in replacement for <select>, for short lists of choices: opens on focus, and typing narrows the list to what
+ * matches. For customers, products and other records that are searched, use EntitySelect.
  * Same props (value, onChange(e.target.value), <option> children).
  */
 export function NativeSelect({
@@ -227,7 +228,8 @@ export function NativeSelect({
   const real = options.filter((o) => o.value !== "" && !o.disabled);
   const q = dirty ? text.trim().toLowerCase() : "";
   const items = q ? real.filter((o) => o.label.toLowerCase().includes(q)) : real;
-  const canAdd = !!addNew && !disabled;
+  // under the whole list, or alone when nothing matches what's typed
+  const canAdd = !!addNew && !disabled && (!q || items.length === 0);
   const addAt = items.length;
   const startAdd = () => {
     adding.current = true;

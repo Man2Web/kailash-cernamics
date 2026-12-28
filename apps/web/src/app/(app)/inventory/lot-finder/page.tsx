@@ -14,6 +14,7 @@ import { LotCard, type LotRow } from "@/components/inventory-lots/lot-card";
 import { useApi } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { partyDetails } from "@/lib/format";
 
 interface Prod {
   id: string;
@@ -24,6 +25,7 @@ interface Prod {
   pcsPerBox: number | null;
   sqftPerBox: number | null;
   brand: { name: string };
+  series?: { name: string } | null;
   size: { name: string } | null;
   finish: { name: string } | null;
 }
@@ -107,7 +109,7 @@ export default function LotFinderPage() {
                 setProduct(item);
               }}
               getLabel={(p) => p.name}
-              getDescription={(p) => [p.sku, p.size?.name, p.finish?.name, p.brand?.name].filter(Boolean).join(" · ")}
+              getDescription={(p) => [p.sku, p.brand?.name, p.series?.name, p.size?.name, p.finish?.name].filter(Boolean).join(" · ")}
               placeholder="Search by name, SKU or size…"
               autoFocus
             />
@@ -150,9 +152,10 @@ export default function LotFinderPage() {
                 setPartyId(id);
                 setSiteId("");
               }}
-              getLabel={(p: { id: string; name: string }) => p.name}
+              getLabel={(p: { id: string; name: string; phone?: string | null; city?: string | null; gstin?: string | null }) => p.name}
+              getDescription={partyDetails}
               clearable
-              placeholder="Pick a customer…"
+              placeholder="Search customer by name or phone…"
             />
           </FieldShell>
           {!!party.data?.sites?.length && (

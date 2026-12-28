@@ -11,7 +11,7 @@ import { apiGet, apiPost, type Query } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-/** "+ New …" at the foot of the suggestions: adds the missing record in place, without leaving the page. */
+/** "+ New …", offered when what was typed isn't in the list: adds the missing record in place, without leaving the page. */
 export interface QuickAdd {
   /** what is added, e.g. "customer" */
   noun: string;
@@ -50,13 +50,20 @@ export interface EntityInputProps<T extends { id: string }> {
   getDescription?: (item: T) => React.ReactNode;
   /** Emptying the box clears the value (otherwise it reverts). */
   clearable?: boolean;
-  /** Offers "+ New …" in the list to people allowed to add one. */
+  /** Offers "+ New …" to people allowed to add one, when nothing matches (or on Enter, when only close matches do). */
   quickAdd?: QuickAdd;
 }
 
+/** One text continues the other (typing on, or deleting letters), so the matches of the one still suit the other. */
+function sameSearch(a: string, b: string) {
+  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+  return !!x && !!y && (x.startsWith(y) || y.startsWith(x));
+}
+
 /**
- * Plain text box with suggestions. Typing filters existing values; pressing Enter or leaving the field
- * picks an exact match, or saves what was typed as a new master record (needs catalogue.write).
+ * Plain text box with suggestions. The list opens only once something is typed, and holds only what matches it.
+ * Pressing Enter or leaving the field picks an exact match, or saves what was typed as a new master record (needs
+ * catalogue.write).
  */
 export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
   const { can } = useSession();
@@ -72,8 +79,8 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
   // the text the "+ New …" form started from, while it is open
   const [adding, setAdding] = useState<string | null>(null);
   const addingRef = useRef(false);
-  // focus coming back from the form, with the new record picked: don't pop the list open again
-  const quietFocus = useRef(false);
+  // Enter on something that only has close matches: "+ New …" is shown under them
+  const [offerAdd, setOfferAdd] = useState(false);
   const focused = useRef(false);
 
   const selected = useQuery({
@@ -88,20 +95,40 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
     if (!dirty) setText(selectedLabel);
   }, [selectedLabel, dirty]);
 
+  const typedNow = dirty ? text.trim() : "";
+  const wanted = typedNow && p.normalize ? p.normalize(typedNow) : typedNow;
+  // dq is what was typed, once the typing pauses; empty while nothing is typed, and then there is no list
   useEffect(() => {
-    const t = setTimeout(() => setDq(p.normalize ? p.normalize(text.trim()) : text.trim()), 200);
+    if (!wanted) {
+      setDq("");
+      return;
+    }
+    const t = setTimeout(() => setDq(wanted), 200);
     return () => clearTimeout(t);
-  }, [text, p.normalize]);
+  }, [wanted]);
 
+  const params = p.params ?? {};
   const list = useQuery({
-    queryKey: [p.endpoint, "suggest", dirty ? dq : "", p.params ?? {}],
-    queryFn: () => apiGet<{ items: T[] }>(p.endpoint, { ...p.params, q: dirty ? dq : "", pageSize: 20 }),
-    enabled: open,
+    queryKey: [p.endpoint, "suggest", dq, params],
+    queryFn: () => apiGet<{ items: T[] }>(p.endpoint, { ...p.params, q: dq, pageSize: 20 }),
+    enabled: open && !!dq,
+    // while the next letters are looked up, keep the matches so far (see items) instead of closing and opening the list
+    placeholderData: (prev, before) =>
+      before && sameSearch(String(before.queryKey[2]), dq) && JSON.stringify(before.queryKey[3]) === JSON.stringify(params) ? prev : undefined,
   });
-  const items = list.data?.items ?? [];
+  const results = sameSearch(dq, wanted) ? (list.data?.items ?? []) : [];
+  // results of the letters before these: only the ones that visibly match what is typed now
+  const waiting = dq !== wanted || list.isPlaceholderData;
+  const items = waiting ? results.filter((it) => `${p.getLabel(it)} ${p.getDescription?.(it) ?? ""}`.toLowerCase().includes(typedNow.toLowerCase())) : results;
+  const settled = !!wanted && dq === wanted && list.isSuccess && !list.isFetching && !list.isPlaceholderData;
+  const showAdd = canAdd && settled && (items.length === 0 || offerAdd);
   // the "+ New …" row sits after the results
   const addAt = items.length;
-  const typedNow = dirty ? text.trim() : "";
+  // other results: what was highlighted may have moved
+  useEffect(() => {
+    if (!offerAdd) setHi(-1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list.data]);
 
   function pick(item: T) {
     setDirty(false);
@@ -123,7 +150,6 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
     addingRef.current = false;
     // cancelled: back in the box with what was typed
     if (!row) return;
-    quietFocus.current = true;
     // the list's shape of the record (with brand, size…), as picking it from the list would give
     const full = await apiGet<T>(`${p.endpoint}/${row.id}`).catch(() => row as unknown as T);
     await qc.invalidateQueries({ queryKey: [p.endpoint] });
@@ -134,6 +160,7 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
     const typed = text.trim();
     setOpen(false);
     setHi(-1);
+    setOfferAdd(false);
     if (!dirty || busy.current) return;
     if (!typed) {
       setDirty(false);
@@ -147,7 +174,6 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
     }
     busy.current = true;
     try {
-      const wanted = p.normalize ? p.normalize(typed) : typed;
       const found = await apiGet<{ items: T[] }>(p.endpoint, { ...p.params, q: wanted, pageSize: 20 });
       const exact =
         found.items.find((i) => p.getLabel(i).trim().toLowerCase() === wanted.toLowerCase()) ??
@@ -158,6 +184,8 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
         // nothing like it: add it; close matches: show them first, with "+ New …" under them
         if (!found.items.length) startAdd(typed);
         else {
+          setDq(wanted);
+          setOfferAdd(true);
           setOpen(true);
           setHi(0);
         }
@@ -167,7 +195,7 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
       if (!body) {
         toast.error(
           canAdd
-            ? `Not in the list. Pick “+ New ${p.quickAdd!.noun}” to add it.`
+            ? `“${typed}” is not in the list. To add a new ${p.quickAdd!.noun}, type it and press Enter.`
             : !p.buildNew
               ? (p.invalidMessage ?? "Pick a value from the list")
               : can("catalogue.write")
@@ -192,10 +220,10 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
   }
 
   const hint =
-    open && dirty && text.trim() && !list.isFetching && items.length === 0
+    open && settled && items.length === 0
       ? p.buildNew
         ? can("catalogue.write")
-          ? `Not in the list — press Enter to save “${text.trim()}” as new`
+          ? `Not in the list — press Enter to save “${typedNow}” as new`
           : null
         : canAdd
           ? null // the "+ New …" row says it
@@ -207,7 +235,7 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
   return (
     <>
     <Suggestions
-      open={open && (items.length > 0 || !!hint || canAdd)}
+      open={open && (items.length > 0 || !!hint || showAdd)}
       onClose={() => setOpen(false)}
       // two-line results (name + details) get room to be read even from a narrow grid column
       className={p.getDescription ? "min-w-[max(var(--radix-popover-trigger-width),min(20rem,calc(100vw-1rem)))]" : undefined}
@@ -230,11 +258,10 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
               setDirty(true);
               setOpen(true);
               setHi(-1);
+              setOfferAdd(false);
             }}
             onFocus={(e) => {
               focused.current = true;
-              if (quietFocus.current) quietFocus.current = false;
-              else setOpen(true);
               e.currentTarget.select();
             }}
             onBlur={() => {
@@ -246,7 +273,7 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
               if (e.key === "ArrowDown") {
                 e.preventDefault();
                 setOpen(true);
-                setHi((h) => Math.min(h + 1, canAdd ? addAt : items.length - 1));
+                setHi((h) => Math.min(h + 1, showAdd ? addAt : items.length - 1));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
                 setHi((h) => Math.max(h - 1, 0));
@@ -254,10 +281,10 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
                 setOpen(false);
               } else if (e.key === "Enter") {
                 e.preventDefault();
-                if (open && canAdd && hi === addAt) startAdd(typedNow);
+                if (open && showAdd && hi === addAt) startAdd(typedNow);
                 else if (open && hi >= 0 && items[hi]) pick(items[hi]);
                 // the list already says nothing matches what's typed: no need to ask the server again
-                else if (canAdd && typedNow && dq === typedNow && !list.isFetching && list.isSuccess && items.length === 0) startAdd(typedNow);
+                else if (showAdd && items.length === 0) startAdd(typedNow);
                 else void commit(true);
               }
             }}
@@ -265,7 +292,7 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
         </div>
       }
     >
-      {items.length > 0 || canAdd ? (
+      {items.length > 0 || showAdd ? (
         <ul id={listId} role="listbox" className={SUGGEST_LIST}>
           {items.map((it, i) => (
             <li
@@ -284,7 +311,7 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
               {p.getDescription && <div className="truncate text-[12px] text-muted-foreground">{p.getDescription(it)}</div>}
             </li>
           ))}
-          {canAdd && (
+          {showAdd && (
             <li
               role="option"
               aria-selected={hi === addAt}
@@ -301,8 +328,7 @@ export function EntityInput<T extends { id: string }>(p: EntityInputProps<T>) {
             >
               <Plus className="size-3.5 shrink-0" />
               <span className="truncate">
-                New {p.quickAdd!.noun}
-                {typedNow && ` “${typedNow}”`}
+                New {p.quickAdd!.noun} “{typedNow}”
               </span>
             </li>
           )}

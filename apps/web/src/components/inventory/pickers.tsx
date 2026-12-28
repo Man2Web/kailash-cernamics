@@ -12,6 +12,7 @@ import { GodownQuickForm, RackQuickForm } from "@/components/quick-add/simple";
 import { useApi } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { partyDetails } from "@/lib/format";
 
 export interface ProductLite {
   id: string;
@@ -25,6 +26,7 @@ export interface ProductLite {
   weightPerBoxKg?: number | null;
   brand?: { name: string } | null;
   size?: { name: string } | null;
+  series?: { name: string } | null;
 }
 
 export const isTileProduct = (p?: { uomType: string } | null) => p?.uomType === "PIECE_BOX_AREA";
@@ -50,7 +52,7 @@ export function ProductPicker({
       onChange={onChange}
       quickAdd={canAdd ? productQuickAdd : undefined}
       getLabel={(p) => `${p.sku} · ${p.name}`}
-      getDescription={(p) => [p.brand?.name, p.size?.name, p.pcsPerBox ? `${p.pcsPerBox} pcs/box · ${p.sqftPerBox} sq ft/box` : p.unitName].filter(Boolean).join(" · ")}
+      getDescription={(p) => [p.brand?.name, p.series?.name, p.size?.name, p.pcsPerBox ? `${p.pcsPerBox} pcs/box · ${p.sqftPerBox} sq ft/box` : p.unitName].filter(Boolean).join(" · ")}
       placeholder="Search SKU, name or size…"
       className={className}
       autoFocus={autoFocus}
@@ -60,15 +62,15 @@ export function ProductPicker({
 
 export function SupplierPicker({ value, onChange, className }: { value: string | null | undefined; onChange: (id: string | null, p: any) => void; className?: string }) {
   return (
-    <EntitySelect<{ id: string; name: string; phone?: string | null; stateCode?: string; gstin?: string | null }>
+    <EntitySelect<{ id: string; name: string; phone?: string | null; city?: string | null; stateCode?: string; gstin?: string | null }>
       endpoint="/parties"
       params={{ type: "SUPPLIER" }}
       value={value}
       onChange={onChange}
       quickAdd={supplierQuickAdd}
       getLabel={(p) => p.name}
-      getDescription={(p) => [p.gstin, p.phone].filter(Boolean).join(" · ")}
-      placeholder="Select supplier…"
+      getDescription={partyDetails}
+      placeholder="Search supplier by name or phone…"
       className={className}
     />
   );

@@ -97,7 +97,7 @@ export default function LabelsPage() {
             </FieldShell>
             {source === "grn" && (
               <FieldShell label="GRN">
-                <EntitySelect endpoint="/grns" value={grnId} onChange={(id) => setGrnId(id)} getLabel={(g: any) => `${g.number}${g.supplier?.name ? ` · ${g.supplier.name}` : ""}`} placeholder="Choose GRN" />
+                <EntitySelect endpoint="/grns" value={grnId} onChange={(id) => setGrnId(id)} getLabel={(g: any) => `${g.number}${g.supplier?.name ? ` · ${g.supplier.name}` : ""}`} getDescription={(g: any) => [g.truckNo, g.supplierInvoiceNo && `bill ${g.supplierInvoiceNo}`].filter(Boolean).join(" · ")} placeholder="Type GRN number…" />
               </FieldShell>
             )}
             {source === "product" && (

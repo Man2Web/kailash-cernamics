@@ -75,7 +75,7 @@ export function VisitCheckInDialog({ leadId, onClose, onDone }: { leadId?: strin
         <div className="space-y-3">
           {!leadId && (
             <FieldShell label="Lead">
-              <EntitySelect<{ id: string; name: string; phone?: string }> endpoint="/leads" value={lead} onChange={(id) => setLead(id)} getLabel={(l) => l.name} getDescription={(l) => l.phone} clearable />
+              <EntitySelect<{ id: string; name: string; phone?: string; siteAddress?: string | null; requirement?: string | null }> endpoint="/leads" value={lead} onChange={(id) => setLead(id)} getLabel={(l) => l.name} getDescription={(l) => [l.phone, l.siteAddress, l.requirement].filter(Boolean).join(" · ")} clearable />
             </FieldShell>
           )}
           <FieldShell label="Location">
