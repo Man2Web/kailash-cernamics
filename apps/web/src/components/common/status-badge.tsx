@@ -31,6 +31,11 @@ const TONES: Record<string, string> = {
   DAMAGED: "bg-ios-red/12 text-ios-red",
   DISPLAY: "bg-ios-blue/12 text-ios-blue",
   RESERVED: "bg-ios-orange/14 text-ios-orange",
+  // Sales orders and deliveries
+  TO_DISPATCH: "bg-ios-blue/12 text-ios-blue",
+  PART_DISPATCHED: "bg-ios-purple/14 text-ios-purple",
+  DISPATCHED: "bg-ios-teal/14 text-ios-teal",
+  DELIVERED: "bg-ios-green/14 text-ios-green",
   // Office: attendance and employees
   PRESENT: "bg-ios-green/14 text-ios-green",
   LATE: "bg-ios-orange/14 text-ios-orange",

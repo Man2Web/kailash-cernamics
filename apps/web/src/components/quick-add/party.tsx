@@ -97,7 +97,7 @@ function PartyQuickForm({ type, typed, done }: { type: PartyType; typed: string;
   return (
     <QuickDialog
       title={customer ? "New customer" : "New supplier"}
-      description={`Saved to ${customer ? "Customers" : "Suppliers"} and picked here. Credit terms can be set later on their page.`}
+      description={`Saved to ${customer ? "Customers" : "Suppliers"} and picked here. Other details can be added later on their page.`}
       onClose={() => done(null)}
     >
       <form ref={ref} onSubmit={submit} className="space-y-4">

@@ -37,7 +37,7 @@ export default function ApprovalsPage() {
   };
   return (
     <>
-      <PageHeader title="Approvals" description="Discounts above role limit, credit holds, stock adjustments and write-offs." />
+      <PageHeader title="Approvals" description="Stock adjustments and breakage write-offs waiting for a decision." />
       <DataTable<Approval>
         endpoint="/approvals"
         params={{}}

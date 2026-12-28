@@ -30,7 +30,7 @@ interface Login {
   createdAt: string;
 }
 
-const ENTITIES = ["product", "party", "brand", "price_list_item", "user", "role", "branch", "invoice", "quotation", "sales_order", "grn", "receipt", "stock_adjustment", "setting"];
+const ENTITIES = ["product", "party", "brand", "price_list_item", "user", "role", "branch", "quotation", "sales_order", "delivery_challan", "sales_return", "grn", "stock_adjustment", "setting"];
 
 function AuditLog() {
   const users = useApi<{ items: { id: string; name: string }[] }>("/users", { pageSize: 200 });

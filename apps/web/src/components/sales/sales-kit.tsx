@@ -317,15 +317,18 @@ export function LinesEditor({
   lines,
   setLines,
   partyId,
-  interState,
+  interState = false,
   showBatch = true,
+  showPrice = true,
   disabled,
 }: {
   lines: EditLine[];
   setLines: (fn: (l: EditLine[]) => EditLine[]) => void;
   partyId?: string | null;
-  interState: boolean;
+  interState?: boolean;
   showBatch?: boolean;
+  /** sales orders carry no rates, discounts or amounts */
+  showPrice?: boolean;
   disabled?: boolean;
 }) {
   const update = (key: string, patch: Partial<EditLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -343,6 +346,7 @@ export function LinesEditor({
       priceBasis: tile ? "PER_BOX" : "PER_UNIT",
       enteredRatePaise: Number(product.mrpPaise ?? 0),
     });
+    if (!showPrice) return;
     try {
       const price = await fetchPrice(product.id, partyId);
       update(key, { priceBasis: price.priceBasis, enteredRatePaise: price.pricePaise });
@@ -353,22 +357,29 @@ export function LinesEditor({
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[920px] text-[13px]">
+      <table className={cn("w-full text-[13px]", showPrice ? "min-w-[920px]" : "min-w-[560px]")}>
         <thead>
           <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
             <th className="w-8 py-2">#</th>
             <th className="py-2">Product</th>
-            {showBatch && <th className="w-56 py-2">Batch / shade</th>}
-            <th className="w-40 py-2">Quantity</th>
-            <th className="w-52 py-2">Rate</th>
-            <th className="w-16 py-2">Disc %</th>
-            <th className="w-28 py-2 text-right">Amount</th>
+            {/* without prices the quantity is what matters, so it comes right after the product */}
+            {!showPrice && <th className="w-36 py-2">Quantity</th>}
+            {showBatch && <th className={cn("py-2", showPrice ? "w-56" : "w-44")}>Batch / shade</th>}
+            {showPrice && <th className="w-40 py-2">Quantity</th>}
+            {showPrice && <th className="w-52 py-2">Rate</th>}
+            {showPrice && <th className="w-16 py-2">Disc %</th>}
+            {showPrice && <th className="w-28 py-2 text-right">Amount</th>}
             <th className="w-8" />
           </tr>
         </thead>
         <tbody>
           {lines.map((l, i) => {
-            const amt = l.product ? salesLineAmounts(l.product, l, interState) : null;
+            const amt = showPrice && l.product ? salesLineAmounts(l.product, l, interState) : null;
+            const qty = (
+              <td className="py-2 pr-2">
+                <QtyInput product={l.product} qtyPcs={l.qtyPcs} disabled={disabled} onChange={(q) => update(l.key, { qtyPcs: q })} />
+              </td>
+            );
             return (
               <tr key={l.key} className="border-b border-border/60 align-top">
                 <td className="py-2 text-muted-foreground tabular">{i + 1}</td>
@@ -385,6 +396,7 @@ export function LinesEditor({
                   />
                   {l.product && l.qtyPcs > 0 && <div className="mt-1 text-[11.5px] text-muted-foreground">{fmtQty(l.qtyPcs, l.product)}</div>}
                 </td>
+                {!showPrice && qty}
                 {showBatch && (
                   <td className="py-2 pr-2">
                     {isTileProduct(l.product) ? (
@@ -394,9 +406,8 @@ export function LinesEditor({
                     )}
                   </td>
                 )}
-                <td className="py-2 pr-2">
-                  <QtyInput product={l.product} qtyPcs={l.qtyPcs} disabled={disabled} onChange={(q) => update(l.key, { qtyPcs: q })} />
-                </td>
+                {showPrice && <>
+                {qty}
                 <td className="py-2 pr-2">
                   <div className="flex items-center gap-1">
                     <MoneyInput className="w-28" value={l.enteredRatePaise} disabled={disabled || !!l.orderLineId} onChange={(p) => update(l.key, { enteredRatePaise: p })} />
@@ -418,6 +429,7 @@ export function LinesEditor({
                   {amt ? formatINR(amt.taxablePaise) : "—"}
                   {amt && <div className="text-[11px] text-muted-foreground">+ GST {l.product?.gstRate}%</div>}
                 </td>
+                </>}
                 <td className="py-2 text-right">
                   {!disabled && (
                     <Button type="button" variant="ghost" size="icon" className="size-7" onClick={() => remove(l.key)} aria-label="Remove line">
@@ -620,7 +632,7 @@ export function toEditLines(rows: any[]): EditLine[] {
     godownId: l.godownId ?? null,
     qtyPcs: l.qtyPcs,
     priceBasis: (l.priceBasis as EditLine["priceBasis"]) ?? "PER_UNIT",
-    enteredRatePaise: Number(l.enteredRatePaise ?? l.ratePaise),
+    enteredRatePaise: Number(l.enteredRatePaise ?? l.ratePaise ?? 0),
     discountPct: l.discountPct ?? 0,
     orderLineId: l.orderLineId ?? null,
   }));

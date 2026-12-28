@@ -70,7 +70,7 @@ export default function StockAnalysisPage() {
         { header: "Sq m", key: "sqm" },
         { header: "Sold sq ft (90 d)", key: "soldSqft90" },
         { header: "Cover days", key: "coverDays" },
-        { header: "Value (₹)", key: "value" },
+        ...(q.data.rows[0]?.valuePaise !== undefined ? [{ header: "Value (₹)", key: "value" }] : []),
       ],
       q.data.rows.map((r) => ({ ...r, value: r.valuePaise !== undefined ? r.valuePaise / 100 : "" })),
     );

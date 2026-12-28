@@ -9,15 +9,16 @@ import { EmptyState, ErrorState, LoadingRows } from "@/components/common/states"
 import { useApi } from "@/lib/api";
 import { DataTable, type DataColumn } from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
-import { DocTable, NewButton, dateCol, numberCol, partyCol, statusCol, statusFilter, type DocRow } from "@/components/sales/doc-list";
+import { challanStage, DocTable, NewButton, ORDER_STAGE_LABEL, dateCol, numberCol, partyCol, statusFilter, type DocRow } from "@/components/sales/doc-list";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 // ---------------------------------------------------------------- sold items (default view)
 
 interface SoldItem {
   id: string;
-  invoiceId: string;
-  invoiceNo: string | null;
+  docType: "ORDER" | "INVOICE";
+  docId: string;
+  docNo: string | null;
   date: string;
   customer: { name: string; phone: string | null };
   site: string | null;
@@ -36,23 +37,26 @@ interface SoldItem {
 /** Label and badge colour for each dispatch state. */
 const STATE: Record<DispatchState, { label: string; badge: string }> = {
   NOT_DISPATCHED: { label: "Not dispatched", badge: "PENDING" },
-  READY: { label: "Challan ready", badge: "SENT" },
-  PART_DISPATCHED: { label: "Part dispatched", badge: "PARTIAL" },
-  DISPATCHED: { label: "Dispatched", badge: "APPROVED" },
-  DELIVERED: { label: "Delivered", badge: "COMPLETED" },
+  READY: { label: "To dispatch", badge: "TO_DISPATCH" },
+  PART_DISPATCHED: { label: "Part dispatched", badge: "PART_DISPATCHED" },
+  DISPATCHED: { label: "Dispatched", badge: "DISPATCHED" },
+  DELIVERED: { label: "Delivered", badge: "DELIVERED" },
 };
 
 const soldColumns: DataColumn<SoldItem>[] = [
   { accessorKey: "date", header: "Date", meta: { className: "whitespace-nowrap", exportValue: (r) => formatDate(r.date) }, cell: ({ row }) => formatDate(row.original.date) },
   {
-    id: "invoice",
-    header: "Invoice",
-    meta: { className: "whitespace-nowrap", exportValue: (r) => r.invoiceNo },
-    cell: ({ row }) => (
-      <Link className="text-tint hover:underline" href={`/sales/invoices/${row.original.invoiceId}`} onClick={(e) => e.stopPropagation()}>
-        {row.original.invoiceNo}
-      </Link>
-    ),
+    id: "order",
+    header: "Order",
+    meta: { className: "whitespace-nowrap", exportValue: (r) => r.docNo },
+    cell: ({ row }) =>
+      row.original.docType === "ORDER" ? (
+        <Link className="text-tint hover:underline" href={`/sales/orders/${row.original.docId}`} onClick={(e) => e.stopPropagation()}>
+          {row.original.docNo}
+        </Link>
+      ) : (
+        <span title="Billed before orders went straight to dispatch">Invoice {row.original.docNo}</span>
+      ),
   },
   {
     id: "customer",
@@ -82,10 +86,10 @@ const soldColumns: DataColumn<SoldItem>[] = [
     meta: { exportValue: (r) => (r.batch && r.batch.batchNo !== "DEFAULT" ? `${r.batch.batchNo} / ${r.batch.shadeCode}` : "") },
     cell: ({ row }) => (row.original.batch && row.original.batch.batchNo !== "DEFAULT" ? `${row.original.batch.batchNo} · ${row.original.batch.shadeCode}` : "—"),
   },
-  { id: "qty", header: "Qty sold", meta: { align: "right", className: "whitespace-nowrap", exportValue: (r) => r.qtyText }, cell: ({ row }) => <span className="tabular">{row.original.qtyText}</span> },
+  { id: "qty", header: "Quantity", meta: { align: "right", className: "whitespace-nowrap", exportValue: (r) => r.qtyText }, cell: ({ row }) => <span className="tabular">{row.original.qtyText}</span> },
   {
     id: "sent",
-    header: "Dispatched",
+    header: "Sent",
     meta: { align: "right", className: "whitespace-nowrap", exportValue: (r) => r.dispatchedText ?? "" },
     cell: ({ row }) => (row.original.dispatchedText ? <span className="tabular">{row.original.dispatchedText}</span> : "—"),
   },
@@ -143,7 +147,7 @@ interface Summary {
   byState: { state: DispatchState; items: number; boxes: number }[];
   totals: { items: number; boxes: number; dispatchedBoxes: number };
   byDay: { date: string; dispatches: number; boxes: number; delivered: number; vehicles: string[] }[];
-  waiting: { customer: string; phone: string | null; invoices: number; boxes: number }[];
+  waiting: { customer: string; phone: string | null; orders: number; boxes: number }[];
 }
 const boxes = (n: number) => formatIndian(n, Number.isInteger(n) ? 0 : 2);
 
@@ -157,7 +161,7 @@ function DispatchSummary({ onState }: { onState: (s: DispatchState) => void }) {
         <NativeSelect aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value)} wrapperClassName="w-48">
           {PERIODS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
         </NativeSelect>
-        <span className="text-[12.5px] text-muted-foreground">by invoice date; boxes sent per day by dispatch date</span>
+        <span className="text-[12.5px] text-muted-foreground">by the date it went to dispatch; boxes sent per day by the date it left</span>
       </div>
       {q.isLoading ? (
         <LoadingRows />
@@ -175,13 +179,14 @@ function DispatchSummary({ onState }: { onState: (s: DispatchState) => void }) {
             ))}
           </div>
           <p className="text-[13px] text-muted-foreground tabular">
-            Sold {boxes(q.data.totals.boxes)} boxes in {q.data.totals.items} items; {boxes(q.data.totals.dispatchedBoxes)} boxes sent.
+            To deliver: {boxes(q.data.totals.boxes)} boxes in {q.data.totals.items} items; {boxes(q.data.totals.dispatchedBoxes)} boxes sent.
           </p>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 xl:grid-cols-2">
             <Section title="Boxes sent per day">
               {!q.data.byDay.length ? (
                 <EmptyState title="Nothing dispatched in this period" />
               ) : (
+                <div className="overflow-x-auto">
                 <table className="w-full text-[13px]">
                   <thead><tr className="border-b border-border text-[12px] text-muted-foreground"><th className="h-8 px-2 text-left font-medium">Date</th><th className="px-2 text-right font-medium">Trips</th><th className="px-2 text-right font-medium">Boxes</th><th className="px-2 text-right font-medium">Delivered</th><th className="px-2 text-left font-medium">Vehicles</th></tr></thead>
                   <tbody>
@@ -191,24 +196,25 @@ function DispatchSummary({ onState }: { onState: (s: DispatchState) => void }) {
                         <td className="px-2 text-right tabular">{d.dispatches}</td>
                         <td className="px-2 text-right font-semibold tabular">{boxes(d.boxes)}</td>
                         <td className="px-2 text-right tabular">{d.delivered}</td>
-                        <td className="px-2 text-[12.5px]">{d.vehicles.join(", ") || "—"}</td>
+                        <td className="px-2 text-[12.5px]">{d.vehicles.map((v) => <div key={v}>{v}</div>)}{!d.vehicles.length && "—"}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                </div>
               )}
             </Section>
             <Section title="Customers waiting for goods">
               {!q.data.waiting.length ? (
-                <EmptyState title="Everything sold has been sent" />
+                <EmptyState title="Everything on the dispatch list has been sent" />
               ) : (
                 <table className="w-full text-[13px]">
-                  <thead><tr className="border-b border-border text-[12px] text-muted-foreground"><th className="h-8 px-2 text-left font-medium">Customer</th><th className="px-2 text-right font-medium">Invoices</th><th className="px-2 text-right font-medium">Boxes to send</th></tr></thead>
+                  <thead><tr className="border-b border-border text-[12px] text-muted-foreground"><th className="h-8 px-2 text-left font-medium">Customer</th><th className="px-2 text-right font-medium">Orders</th><th className="px-2 text-right font-medium">Boxes to send</th></tr></thead>
                   <tbody>
                     {q.data.waiting.map((w) => (
                       <tr key={`${w.customer}|${w.phone}`} className="border-b border-border/60">
                         <td className="h-9 px-2"><div className="font-medium">{w.customer}</div>{w.phone && <div className="text-[12px] text-muted-foreground">{w.phone}</div>}</td>
-                        <td className="px-2 text-right tabular">{w.invoices}</td>
+                        <td className="px-2 text-right tabular">{w.orders}</td>
                         <td className="px-2 text-right font-semibold tabular">{boxes(w.boxes)}</td>
                       </tr>
                     ))}
@@ -225,8 +231,18 @@ function DispatchSummary({ onState }: { onState: (s: DispatchState) => void }) {
 
 // ---------------------------------------------------------------- challans (second view)
 
-const LABELS = { POSTED: "Ready", COMPLETED: "Delivered" };
-const invCol: DataColumn<DocRow> = { id: "invoice", header: "Invoice", meta: { exportValue: (r) => r.invoice?.number }, cell: ({ row }) => row.original.invoice?.number ?? "—" };
+const LABELS = { POSTED: "Not delivered yet", COMPLETED: "Delivered" };
+const soldOn = (r: DocRow) => (r.invoice ? `Invoice ${r.invoice.number}` : (r.salesOrder?.number ?? "—"));
+const orderCol: DataColumn<DocRow> = { id: "order", header: "Order", meta: { exportValue: soldOn }, cell: ({ row }) => soldOn(row.original) };
+const stageCol: DataColumn<DocRow> = {
+  id: "stage",
+  header: "Status",
+  meta: { exportValue: (r) => ORDER_STAGE_LABEL[challanStage(r as DocRow & { dispatches?: unknown[] })] },
+  cell: ({ row }) => {
+    const stage = challanStage(row.original as DocRow & { dispatches?: unknown[] });
+    return <StatusBadge status={stage} label={ORDER_STAGE_LABEL[stage]} />;
+  },
+};
 const vehicleCol: DataColumn<DocRow> = {
   id: "vehicle",
   header: "Vehicle",
@@ -234,17 +250,19 @@ const vehicleCol: DataColumn<DocRow> = {
   cell: ({ row }) => row.original.dispatches?.[0]?.vehicle?.number ?? (row.original.dispatches?.length ? "Dispatched" : "—"),
 };
 
-/** Dispatch details: what was sold, item by item, and where each item is on its way; challans as a second view. */
+/** Dispatch details: everything sent to dispatch, item by item, and where each item is on its way; challans as a second view. */
 export default function DispatchDetailsPage() {
   const [view, setView] = useState("summary");
   // a state card in the summary opens the item list filtered to that state
   const [stateParam, setStateParam] = useState<DispatchState | undefined>(undefined);
+  // goods billed before orders went straight to dispatch still need a challan made by hand
+  const oldInvoices = useApi<{ items: unknown[] }>("/challans/invoices");
   return (
     <>
       <PageHeader
         title="Dispatch details"
-        description="Everything sold, item by item, with its challan, vehicle, driver and whether it has been dispatched and delivered."
-        actions={<NewButton href="/sales/challans/new" label="New challan" perm="dispatch.write" />}
+        description="Everything sent to dispatch, item by item, with its challan, vehicle, driver and whether it has left and been delivered. Stock goes down when a challan is marked as sent."
+        actions={!!oldInvoices.data?.items.length && <NewButton href="/sales/challans/new" label="Challan for an old invoice" perm="dispatch.write" secondary />}
       />
       <Tabs value={view} onValueChange={setView}>
         <TabsList className="mb-3">
@@ -267,14 +285,14 @@ export default function DispatchDetailsPage() {
             endpoint="/challans/dispatch-details"
             params={stateParam ? { state: stateParam } : undefined}
             columns={soldColumns}
-            searchPlaceholder="Search customer, phone, invoice, product, challan or vehicle…"
+            searchPlaceholder="Search customer, phone, order, product, challan or vehicle…"
             filters={[
               { key: "state", label: "Status", options: (Object.keys(STATE) as DispatchState[]).map((s) => ({ value: s, label: STATE[s].label })) },
               { key: "period", label: "Period", options: PERIODS },
             ]}
-            rowHref={(r) => (r.challans.length ? `/sales/challans/${r.challans[r.challans.length - 1].id}` : `/sales/invoices/${r.invoiceId}`)}
+            rowHref={(r) => (r.challans.length ? `/sales/challans/${r.challans[r.challans.length - 1].id}` : `/sales/challans/new?invoiceId=${r.docId}`)}
             exportName="dispatch-details"
-            emptyTitle="Nothing sold yet"
+            emptyTitle="Nothing sent to dispatch yet"
             storageKey="dispatch-details"
           />
         </TabsContent>
@@ -283,7 +301,7 @@ export default function DispatchDetailsPage() {
             endpoint="/challans"
             href="/sales/challans"
             exportName="challans"
-            columns={[numberCol(), dateCol, partyCol, invCol, vehicleCol, statusCol(LABELS)]}
+            columns={[numberCol(), dateCol, partyCol, orderCol, vehicleCol, stageCol]}
             filters={[statusFilter(["POSTED", "COMPLETED", "CANCELLED"], LABELS)]}
           />
         </TabsContent>

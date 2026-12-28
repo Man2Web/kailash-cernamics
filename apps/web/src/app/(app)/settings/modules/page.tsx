@@ -2,7 +2,7 @@
 
 import { Lock } from "lucide-react";
 import { toast } from "sonner";
-import { type AnyFeatureKey, FEATURE_PARTS, FEATURES, type FeatureFlags } from "@gc/shared";
+import { type AnyFeatureKey, FEATURE_PARTS, FEATURES, type FeatureFlags, isFinanceFeature } from "@gc/shared";
 import { PageHeader, Section } from "@/components/common/page-header";
 import { ErrorState, LoadingPage } from "@/components/common/states";
 import { Switch } from "@/components/ui/switch";
@@ -35,9 +35,9 @@ export default function ModulesPage() {
       <PageHeader title="Modules on/off" description="Choose which processes, and which parts of them, your company uses. Whatever is off is hidden from everyone, including you." />
       {!isOwner && <p className="mb-4 rounded-lg bg-fill p-3 text-[13.5px]">Only the Super Admin can change this. You can see what is on.</p>}
       <div className="space-y-3">
-        {FEATURES.map((f) => {
+        {FEATURES.filter((f) => !isFinanceFeature(f.key)).map((f) => {
           const moduleOn = flags[f.key];
-          const parts = FEATURE_PARTS.filter((p) => p.module === f.key);
+          const parts = FEATURE_PARTS.filter((p) => p.module === f.key && !isFinanceFeature(p.key));
           return (
             <Section key={f.key}>
               <div className="flex items-start justify-between gap-4">
@@ -47,9 +47,6 @@ export default function ModulesPage() {
                     <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-medium ${moduleOn ? "bg-ios-green/14 text-ios-green" : "bg-fill text-muted-foreground"}`}>{moduleOn ? "On" : "Off"}</span>
                   </div>
                   <p className="mt-1 text-[13px] text-muted-foreground">{f.description}</p>
-                  {f.key === "tally" && !moduleOn && (
-                    <p className="mt-1 text-[12.5px] text-muted-foreground">While off, documents posted in the meantime wait in the queue and are sent when you turn Tally back on.</p>
-                  )}
                 </div>
                 <Switch
                   checked={moduleOn}
