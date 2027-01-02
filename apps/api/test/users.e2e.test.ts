@@ -132,4 +132,13 @@ describe("users: delete, and the staff list created on deploy", () => {
     expect((await signIn("9789394212", "Another@pass1")).status).toBe(401);
     expect((await signIn("9789394212", "Staff@first1")).status).toBe(200);
   });
+
+  it("the stock person gets the Godown role: stock, goods receipts and dispatch, but no orders or users", async () => {
+    expect(await seedStaff(t.prisma, "Staff@first1", [{ name: "Stock Person", phone: "9000011122", role: "GODOWN" }])).toEqual(["Stock Person"]);
+    const res = await signIn("9000011122", "Staff@first1");
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.role.code).toBe("GODOWN");
+    expect(res.body.permissions).toEqual(expect.arrayContaining(["stock.read", "stock.transfer", "stock.count", "purchase.write", "dispatch.write"]));
+    for (const no of ["order.write", "quotation.write", "user.write", "catalogue.write"]) expect(res.body.permissions, no).not.toContain(no);
+  });
 });
