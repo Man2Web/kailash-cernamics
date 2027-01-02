@@ -22,6 +22,13 @@ Notes
 - The Super Admin account `admin@kcvlr.com` is created by the new app with the password Coolify generates
   (`SERVICE_PASSWORD_OWNER`); the old Super Admin password is not copied for that one address.
 
+## Clearing test entries before real work starts
+
+Coolify > the app > Terminal > `api`. It cannot be undone, so take a backup first (rule 1 below).
+
+1. Count, changes nothing: `cd /app && node_modules/.bin/tsx scripts/clear-entries.ts`. Read the list: it shows what goes, when the newest entry was made, and which logins stay.
+2. Delete, with the TOTAL it printed: `cd /app && CONFIRM=DELETE_ALL_ENTRIES ENTRIES=<total> node_modules/.bin/tsx scripts/clear-entries.ts`.
+
 ## Safety rules
 
 1. **Nothing live is changed without a backup you have confirmed.** Coolify > `kailash-postgres` > Backups > Backup Now,

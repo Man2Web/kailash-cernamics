@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Clean start before go-live, and a stock person login
+
+- `scripts/clear-entries.ts` deletes everything that was entered (documents, stock, CRM, attendance, products, price lists, customers and suppliers) and keeps logins, employees, roles, branch, godowns, racks, settings and the audit log. Document numbers start again from 1. It only counts unless it is confirmed, and refuses if anything was entered since the count. Take a database backup first.
+- The staff list created on deploy can give a person the Godown role (stock, goods receipts, transfers, counts, breakage and dispatch) instead of Sales counter.
+
 ### Search boxes stay closed until you type
 
 - Clicking a search box (product, customer, supplier, brand, vehicle…) no longer opens a list. It opens once something is typed and shows only what matches.
